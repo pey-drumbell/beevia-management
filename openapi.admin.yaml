@@ -147,20 +147,42 @@ tags:
   - name: Status Moderation
     description: |
       Compliance's side of reports on Status (24-hour posts, consumer API tag
-      `Statuses`): the queue, a case with its evidence, closing it, posting
-      suspensions, and how long evidence is kept. All routes need the
-      `statuses` module, which shipped with db-schema v0.0.58 and, like
-      `help_center` and `disputes`, is granted to **no role** by its migration.
+      `Statuses`): the queue, a case with its evidence, reviewing and acting
+      on it, the second-person approval an account suspension needs, appeals,
+      the audit log, posting suspensions, and how long evidence is kept. All
+      routes need the `statuses` module, which shipped with db-schema v0.0.58.
+      Like `help_center` and `disputes` it is granted to **no role** by its
+      migration; the schema package's seed (`admin.seed.ts`, run by that
+      repository's `Sync to server` workflow after each release) grants every
+      module to the `Super Admin` role, and any other role needs it ticked
+      through the role builder. `PermissionGuard` has no super-admin bypass.
+
+      Three actions are in use: `view` reads, `edit` reviews, acts and decides
+      appeals, and `approve` decides an account suspension someone else asked
+      for. `manage` covers all three.
 
       Status is end-to-end encrypted. A case can be read here only because a
       reporter handed over that status's key; the evidence (the sealed status,
-      the key, a copy of the file) is opened on this server at review time.
-      The media route needs the optional `S3_*` settings (the consumer API's
-      bucket and keys).
+      the key, a copy of the file) is opened on this server at review time,
+      and every such read is written to the case's append-only audit log. The
+      media route needs the optional `S3_*` settings (the consumer API's
+      bucket and keys); nothing checks them at startup.
 
-      Closing a case pushes `status.report_reviewed` to each reporter's phone,
-      and `status.removed` or `status.posted` to the status's recipients when
-      it is hidden or brought back, through the shared Redis adapter.
+      A case is `open`, `in_review` or `closed`. An action closes it, except
+      `suspend_account`, which waits for a second reviewer. Closing pushes
+      `status.report_reviewed` to each reporter's phone, `status.notice` to
+      the poster when the status was removed, and `status.removed` or
+      `status.posted` to the status's recipients when it is hidden or brought
+      back, through the shared Redis adapter. A new reporter on a closed case
+      reopens it (the consumer API does that).
+
+      Admins whose role has `statuses` `view` or `manage` join the
+      `admin:statuses` socket room when they connect to this service's
+      socket. This service sends `status.approval_requested`
+      (`case_id`, `action_id`, `requested_by`) and `status.approval_decided`
+      (`case_id`, `action_id`, `decision`) there; the consumer API sends
+      `status.case_urgent`, `status.case_overdue`, `status.appeal_received`
+      and `status.appeal_overdue` to the same room.
   - name: Admin Settings
     description: |
       Platform settings an admin manages. Today that is the default card
@@ -782,6 +804,13 @@ paths:
         user's tokens happen to expire; `sessions_revoked` reports how many were
         ended. Requires a structured reason; the status change, the session
         revocation and the lifecycle-history row are one transaction.
+
+        After the commit the user's room (`user:<id>`) is sent
+        `account.status` with `{ status: "suspended" }` and its sockets are
+        disconnected. The sockets are held by the consumer API; both services
+        share one Socket.IO Redis adapter, so the broadcast reaches them. This
+        is best-effort: before this service's socket server is up nothing is
+        sent, and the response does not say whether anything was.
       x-required-permission: 'users:edit'
       requestBody:
         required: true
@@ -796,7 +825,7 @@ paths:
         '409':
           description: |
             `user_deleted` — the account was deleted by its owner and cannot be
-            changed, or `user_status_unchanged` when it is already in the target
+            changed, or `status_unchanged` when it is already in the target
             status.
           content:
             application/json:
@@ -813,7 +842,9 @@ paths:
         A softer sanction than suspension — money off, chat still working.
         Sessions are deliberately left alone: a restricted user is meant to keep
         using the app, so signing them out would make it a suspension by another
-        name. `sessions_revoked` is therefore always `0` here.
+        name. `sessions_revoked` is therefore always `0` here. The user's
+        phone is sent `account.status` with `{ status: "restricted" }`; its
+        sockets stay open.
       x-required-permission: 'users:edit'
       requestBody:
         required: true
@@ -827,7 +858,7 @@ paths:
         '409':
           description: |
             `user_deleted` — the account was deleted by its owner and cannot be
-            changed, or `user_status_unchanged` when it is already in the target
+            changed, or `status_unchanged` when it is already in the target
             status.
           content:
             application/json:
@@ -851,6 +882,9 @@ paths:
         A `deleted` account is refused with `409 user_deleted`: by then the PII
         has been scrubbed and the phone number recycled, so there is nothing
         left to restore.
+
+        The user's room is sent `account.status` with `{ status: "active" }`.
+        A suspended or deactivated user has no socket left to hear it.
       x-required-permission: 'users:edit'
       requestBody:
         required: true
@@ -864,7 +898,7 @@ paths:
         '409':
           description: |
             `user_deleted` — the account was deleted by its owner and cannot be
-            changed, or `user_status_unchanged` when it is already in the target
+            changed, or `status_unchanged` when it is already in the target
             status.
           content:
             application/json:
@@ -891,8 +925,11 @@ paths:
         `409 user_deleted`.
 
         Every live session is revoked in the same transaction; `sessions_revoked`
-        reports how many. Deactivated accounts drop out of `GET /admin/users`
-        unless asked for — `accountStatus=deactivated` is the restore queue.
+        reports how many. After the commit the user's room is sent
+        `account.status` with `{ status: "deactivated" }` and its sockets are
+        disconnected, as on suspend. Deactivated accounts drop out of
+        `GET /admin/users` unless asked for — `accountStatus=deactivated` is
+        the restore queue.
       x-required-permission: 'users:delete'
       requestBody:
         required: true
@@ -906,7 +943,7 @@ paths:
         '409':
           description: |
             `user_deleted` — the account was deleted by its owner and cannot be
-            changed, or `user_status_unchanged` when it is already in the target
+            changed, or `status_unchanged` when it is already in the target
             status.
           content:
             application/json:
@@ -3039,7 +3076,9 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   # ===========================================================================
-  # Status moderation (beevia-admin-api #33, 23 Nov 2026; schema 0.0.58)
+  # Status moderation (beevia-admin-api #33, 23 Nov 2026, schema 0.0.58;
+  # review, actions, approvals, appeals and the audit log: #35, 2 Dec 2026,
+  # schema 0.0.59)
   # ===========================================================================
 
   /admin/statuses/reports:
@@ -3048,10 +3087,12 @@ paths:
       operationId: listStatusReportCases
       summary: Status report queue
       description: |
-        One case per reported status. Open cases first; within that,
-        auto-hidden cases (three reporters) on top, then urgent ones, then by
-        deadline. `overdue` is an open case past `due_at`. With no `state`
-        filter, closed cases follow the open ones.
+        One case per reported status. Cases still to decide (`open` and
+        `in_review`) first; within that, auto-hidden cases (three reporters)
+        on top, then urgent ones, then by deadline. `overdue` is a case that
+        is not closed and past `due_at`. With no `state` filter, closed cases
+        follow the others. Listing the queue opens no evidence, so it writes
+        nothing to the audit log.
       x-required-permission: 'statuses:view'
       parameters:
         - name: page
@@ -3062,7 +3103,7 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: state
           in: query
-          schema: { type: string, enum: [open, closed] }
+          schema: { type: string, enum: [open, in_review, closed] }
         - name: priority
           in: query
           schema: { type: string, enum: [urgent, normal] }
@@ -3109,7 +3150,18 @@ paths:
         `evidence.unreadable` is true if the stored payload does not open or is
         not a JSON object. After the retention period the evidence is gone
         (`evidence.deleted_at`) and the case, its reports and its outcome
-        remain. Reading a case is not logged on the activity feed.
+        remain.
+
+        Also here: `poster_history` (how often this poster was reported and
+        actioned before), the `actions` taken, the `approval_request` that is
+        waiting, the `appeal`, and `rights`: what the calling admin may do
+        with this case now, with the confirm-dialog text for each action. The
+        routes enforce the same rules.
+
+        **Every call that returns readable evidence writes `evidence_viewed`
+        to the case's audit log** (`GET .../audit`), with the admin's id and
+        name. A case whose evidence is deleted or unreadable is not logged.
+        Nothing is written to the activity feed.
       x-required-permission: 'statuses:view'
       responses:
         '200':
@@ -3143,7 +3195,9 @@ paths:
         decrypted status, which the poster's phone wrote, or
         `application/octet-stream` when that is missing; the value is not
         checked against a list. A file that does not open with the stored key
-        is an unmapped `500`.
+        is an unmapped `500`. Each successful fetch writes
+        `evidence_media_viewed` to the case's audit log before the file is
+        sent.
       x-required-permission: 'statuses:view'
       responses:
         '200':
@@ -3168,32 +3222,24 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
-  /admin/statuses/reports/{caseId}/close:
+  /admin/statuses/reports/{caseId}/review:
     parameters:
       - $ref: '#/components/parameters/StatusReportCaseId'
     post:
       tags: [Status Moderation]
-      operationId: closeStatusReportCase
-      summary: Close a case
+      operationId: startStatusReportReview
+      summary: Start reviewing a case
       description: |
-        `action_taken` hides the status until it expires (it stays hidden if
-        it already was). `no_breach` brings a hidden status back for its
-        viewers, if it is still live. Every reporter is told
-        (`status.report_reviewed`, with the outcome and nothing about the
-        poster). `suspendPoster` is allowed with `action_taken` only. Logged on
-        the activity feed. The evidence retention period starts here.
-
-        Both bodies are strict: an unknown key (`ends_at` for `endsAt`, say) is
-        a `400`, never a suspension with no end date.
+        The case moves to `in_review`, assigned to the caller. Starting on a
+        case someone else holds takes it over; the audit entry
+        (`review_started`) then names the previous reviewer in
+        `metadata.took_over_from`. No body. Calling it again on your own case
+        is allowed and writes another entry. It is not a lock: acting on a
+        case does not require having started review.
       x-required-permission: 'statuses:edit'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/CloseStatusReportRequest' }
       responses:
         '200':
-          description: The case after closing.
+          description: The case as a queue row. The evidence is not opened.
           content:
             application/json:
               schema:
@@ -3201,8 +3247,7 @@ paths:
                   - $ref: '#/components/schemas/SuccessEnvelope'
                   - type: object
                     properties:
-                      data: { $ref: '#/components/schemas/StatusReportCaseDetail' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+                      data: { $ref: '#/components/schemas/StatusReportCase' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404':
           description: 'No such case (`case_not_found`).'
@@ -3211,6 +3256,392 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '409':
           description: 'Already closed (`case_already_closed`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/statuses/reports/{caseId}/actions:
+    parameters:
+      - $ref: '#/components/parameters/StatusReportCaseId'
+    post:
+      tags: [Status Moderation]
+      operationId: actOnStatusReportCase
+      summary: Act on a case
+      description: |
+        Replaces `POST .../close` (removed 2 Dec 2026). `action` is one of:
+
+        * `dismiss`: no breach. The case closes; a hidden status that is
+          still live shows again. The poster is told nothing.
+        * `remove_status`: the status is hidden for everyone until it expires.
+        * `warn_poster`: removal, plus a `warning` notice.
+        * `suspend_posting`: removal, plus a posting suspension for the poster
+          until `endsAt`, or until lifted when `endsAt` is left out.
+        * `suspend_account`: **does not act.** It is stored as `pending`, the
+          case moves to `in_review` if it was `open`, and `admin:statuses` is
+          sent `status.approval_requested`. Nothing happens to the status or
+          the account until a second reviewer approves
+          (`POST /admin/statuses/approvals/{actionId}/approve`). One pending
+          request per case; it has no expiry and cannot be withdrawn.
+
+        Every action needs a written `reason` (internal, kept in the audit
+        log and as the case's `review_note`). Every action but `dismiss` also
+        needs `policyReason`, the report reason the poster is told; `dismiss`
+        must not carry one. `endsAt` goes with `suspend_posting` only. The
+        body is strict: an unknown key is a `400`.
+
+        On a removal the poster gets `status.notice` (`status_removed`, with
+        the reason and `appealable_until`, 14 days on), and each reporter
+        gets `status.report_reviewed` with `action_taken` or `no_breach` and
+        nothing about the poster. The decision, the audit entry
+        (`action_taken`) and the activity row are one transaction. The
+        evidence retention period starts at the decision.
+      x-required-permission: 'statuses:edit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusActionRequest' }
+      responses:
+        '200':
+          description: The case as a queue row, after the action. `pending_approval` is true after `suspend_account`.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatusReportCase' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: 'No such case (`case_not_found`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: 'Already closed (`case_already_closed`), or an account suspension is waiting on this case (`approval_pending`). Two `suspend_account` requests racing: the loser gets `unique_constraint_violation` from the database index.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/statuses/reports/{caseId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/StatusReportCaseId'
+    get:
+      tags: [Status Moderation]
+      operationId: getStatusReportCaseAudit
+      summary: A case's audit log
+      description: |
+        Every look at the evidence and every decision on the case: who, what,
+        the written reason and when. Oldest first, not paged. The table is
+        append-only: a database trigger refuses `UPDATE`, `DELETE` and
+        `TRUNCATE`. The admin's name is copied into the entry, so it outlives
+        the admin's account. Entries with no admin are the consumer API's
+        (`appeal_received`, `evidence_deleted`). Reading the log is not itself
+        logged.
+      x-required-permission: 'statuses:view'
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/StatusAuditEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: 'No such case (`case_not_found`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/statuses/approvals:
+    get:
+      tags: [Status Moderation]
+      operationId: listStatusAccountSuspensionApprovals
+      summary: Account suspensions waiting for approval
+      description: Every `suspend_account` request still `pending`, oldest first, each with its case as a queue row. Not paged. Decided requests are not listed here; they stay in the case's `actions`.
+      x-required-permission: 'statuses:view'
+      responses:
+        '200':
+          description: The pending requests.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          allOf:
+                            - $ref: '#/components/schemas/StatusModerationActionRecord'
+                            - type: object
+                              properties:
+                                case: { $ref: '#/components/schemas/StatusReportCase' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/statuses/approvals/{actionId}/approve:
+    parameters:
+      - $ref: '#/components/parameters/StatusApprovalActionId'
+    post:
+      tags: [Status Moderation]
+      operationId: approveStatusAccountSuspension
+      summary: Approve an account suspension
+      description: |
+        The second person. Needs `statuses:approve`, and the caller must not
+        be the admin who asked for the suspension. The account is suspended
+        through the same path as `POST /admin/users/{id}/suspend` (reason
+        `compliance_review`, sessions revoked, sockets closed), without the
+        caller needing `users:edit`. Then the status is removed, the poster's
+        `status_removed` notice is written, reporters are told, the case
+        closes as `action_taken` with the approver as `reviewed_by`, and
+        `admin:statuses` is sent `status.approval_decided`.
+
+        An account that is already suspended, or was deleted by its owner, is
+        left as it is and the case still closes. The account is suspended
+        before the decision is recorded, in a separate transaction.
+      x-required-permission: 'statuses:approve'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusApprovalDecisionRequest' }
+      responses:
+        '200':
+          description: The case as a queue row, now closed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatusReportCase' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: 'No `approve` permission on `statuses` (`insufficient_permission`), or the caller asked for this suspension (`same_reviewer`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: 'No such request, or the action is not an account suspension (`approval_not_found`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: 'Already approved or rejected (`approval_already_decided`), or its case is closed (`case_already_closed`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/statuses/approvals/{actionId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/StatusApprovalActionId'
+    post:
+      tags: [Status Moderation]
+      operationId: rejectStatusAccountSuspension
+      summary: Reject an account suspension
+      description: |
+        Same rules as approving. Nothing happens to the account or the
+        status; the case stays `in_review` and takes another action. The
+        requester is not told except through `status.approval_decided` on
+        `admin:statuses`.
+      x-required-permission: 'statuses:approve'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusApprovalDecisionRequest' }
+      responses:
+        '200':
+          description: The case as a queue row, still in review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatusReportCase' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: 'No `approve` permission on `statuses` (`insufficient_permission`), or the caller asked for this suspension (`same_reviewer`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: 'No such request, or the action is not an account suspension (`approval_not_found`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: 'Already approved or rejected (`approval_already_decided`), or its case is closed (`case_already_closed`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/statuses/appeals:
+    get:
+      tags: [Status Moderation]
+      operationId: listStatusAppeals
+      summary: Appeals
+      description: |
+        A poster's appeals against a removal, filed through the consumer API
+        (`POST /statuses/notices/{id}/appeal`) within 14 days of the notice.
+        One per case. Appeals still to decide (`open`, `in_review`) first,
+        then by `due_at`, which is 72 hours from arrival. The deadline is a
+        target: passing it raises `status.appeal_overdue` once and changes
+        nothing else.
+      x-required-permission: 'statuses:view'
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: state
+          in: query
+          schema: { $ref: '#/components/schemas/StatusAppealState' }
+      responses:
+        '200':
+          description: A page of appeals.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          appeals:
+                            type: array
+                            items:
+                              allOf:
+                                - $ref: '#/components/schemas/StatusAppeal'
+                                - type: object
+                                  properties:
+                                    poster:
+                                      description: '`name` is the display name only.'
+                                      oneOf:
+                                        - type: 'null'
+                                        - $ref: '#/components/schemas/StatusModerationRef'
+                                    original_reviewer:
+                                      description: The admin who closed the case, who may not review or decide this appeal.
+                                      oneOf:
+                                        - type: 'null'
+                                        - $ref: '#/components/schemas/StatusModerationRef'
+                                    assigned_to:
+                                      oneOf:
+                                        - type: 'null'
+                                        - $ref: '#/components/schemas/StatusModerationRef'
+                                    decided_by:
+                                      oneOf:
+                                        - type: 'null'
+                                        - $ref: '#/components/schemas/StatusModerationRef'
+                          pagination: { $ref: '#/components/schemas/TransactionsPagination' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/statuses/appeals/{appealId}/review:
+    parameters:
+      - $ref: '#/components/parameters/StatusAppealId'
+    post:
+      tags: [Status Moderation]
+      operationId: startStatusAppealReview
+      summary: Start reviewing an appeal
+      description: |
+        The appeal moves to `in_review`, assigned to the caller, and
+        `appeal_review_started` is written to the case's audit log. Not for
+        the reviewer who closed the case (`reviewed_by`). No body. Taking over
+        an appeal someone else is reviewing is allowed.
+      x-required-permission: 'statuses:edit'
+      responses:
+        '200':
+          description: The appeal.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatusAppeal' }
+        '403':
+          description: 'No `edit` permission on `statuses` (`insufficient_permission`), or the caller closed the case (`original_reviewer`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: 'No such appeal (`appeal_not_found`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: 'Already upheld or overturned (`appeal_already_decided`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/statuses/appeals/{appealId}/decide:
+    parameters:
+      - $ref: '#/components/parameters/StatusAppealId'
+    post:
+      tags: [Status Moderation]
+      operationId: decideStatusAppeal
+      summary: Decide an appeal
+      description: |
+        `uphold` keeps the removal. `overturn` reverses it: the status comes
+        back if it is still within its 24 hours, a posting suspension this
+        case created is lifted, and the case's `outcome` becomes `no_breach`.
+        **An account suspended through this case is not reactivated.** The
+        poster gets an `appeal_upheld` or `appeal_overturned` notice either
+        way. A written `reason` is required. The decision is final, and the
+        evidence retention period starts again from it.
+
+        Not for the reviewer who closed the case. An appeal can be decided
+        straight from `open`, by any other admin with `statuses:edit`,
+        whoever is assigned.
+      x-required-permission: 'statuses:edit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StatusAppealDecisionRequest' }
+      responses:
+        '200':
+          description: The appeal, decided.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatusAppeal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403':
+          description: 'No `edit` permission on `statuses` (`insufficient_permission`), or the caller closed the case (`original_reviewer`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: 'No such appeal (`appeal_not_found`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: 'Already upheld or overturned (`appeal_already_decided`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -3287,7 +3718,7 @@ paths:
       tags: [Status Moderation]
       operationId: liftStatusPostingSuspension
       summary: Lift a suspension
-      description: Posting works again at once, unless another suspension is still in force. Idempotent. Logged on the activity feed.
+      description: Posting works again at once, unless another suspension is still in force. Idempotent. Logged on the activity feed, and, when the suspension belongs to a case, in that case's audit log (`posting_suspension_lifted`).
       x-required-permission: 'statuses:edit'
       responses:
         '200':
@@ -3312,7 +3743,7 @@ paths:
       tags: [Status Moderation]
       operationId: getStatusSettings
       summary: Status settings
-      description: How many days report evidence is kept after its case closes. 90 until someone changes it.
+      description: How many days report evidence is kept after its case is decided, or after its appeal is decided. 90 until someone changes it.
       x-required-permission: 'statuses:view'
       responses:
         '200':
@@ -3334,8 +3765,15 @@ paths:
         `evidenceRetentionDays`, 1 to 3650. No release is needed: the consumer
         API's sweep reads it every minute, so shortening it deletes evidence
         already past the new period within a minute, and that cannot be undone.
-        Each deletion is logged on the activity feed; the change of setting
-        itself is not.
+        Each deletion is logged on the activity feed and in the case's audit
+        log (`evidence_deleted`); the change of setting itself is logged
+        nowhere.
+
+        The period counts from the decision that closed the case and starts
+        again when an appeal is decided. Nothing is deleted while the removal
+        can still be appealed (14 days) or an appeal is waiting. A case that
+        is never closed keeps its evidence: nothing closes a case but a
+        reviewer.
       x-required-permission: 'statuses:edit'
       requestBody:
         required: true
@@ -3378,6 +3816,18 @@ components:
       in: path
       required: true
       description: A status report case.
+      schema: { type: string, format: uuid }
+    StatusApprovalActionId:
+      name: actionId
+      in: path
+      required: true
+      description: 'The `id` of a `suspend_account` action waiting for approval, from `GET /admin/statuses/approvals` or a case''s `approval_request`.'
+      schema: { type: string, format: uuid }
+    StatusAppealId:
+      name: appealId
+      in: path
+      required: true
+      description: A status appeal.
       schema: { type: string, format: uuid }
     AdminId:
       name: id
@@ -3614,11 +4064,11 @@ components:
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
-        icon: { type: string, description: An icon name, not a URL. }
+        icon: { type: string, description: "An icon name, not a URL." }
         title: { type: [string, 'null'], description: '`null` when there is no title in this locale.' }
         position: { type: integer }
         published: { type: boolean }
-        article_count: { type: integer, description: Every article, drafts included. }
+        article_count: { type: integer, description: "Every article, drafts included." }
         published_article_count: { type: integer }
         updated_at: { type: string, format: date-time }
 
@@ -3827,13 +4277,29 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/StatusModerationRef'
-        state: { type: string, enum: [open, closed] }
+        state: { type: string, enum: [open, in_review, closed] }
         priority: { type: string, enum: [urgent, normal] }
+        received_at: { type: string, format: date-time, description: 'When the case was opened; the same value as `created_at`.' }
         due_at: { type: string, format: date-time, description: '24 hours after an urgent report, 72 after any other; the earliest wins.' }
-        overdue: { type: boolean }
+        time_left_seconds: { type: [integer, 'null'], description: 'Seconds until `due_at`. Negative once overdue; null for a closed case.' }
+        overdue: { type: boolean, description: 'Not closed and past `due_at`.' }
         report_count: { type: integer, description: Distinct reporters. }
+        auto_hidden: { type: boolean }
         auto_hidden_at: { type: [string, 'null'], format: date-time, description: Set when the third reporter hid the status. }
-        outcome: { type: [string, 'null'], enum: [action_taken, no_breach, null] }
+        assigned_to:
+          description: The reviewer who started on it, or who acted on it first.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/StatusModerationRef'
+        pending_approval: { type: boolean, description: An account suspension is waiting for a second reviewer. No other action is accepted meanwhile. }
+        appeal:
+          type: [object, 'null']
+          description: The poster's appeal, in short. The case detail carries the whole of it.
+          properties:
+            id: { type: string, format: uuid }
+            state: { $ref: '#/components/schemas/StatusAppealState' }
+            due_at: { type: string, format: date-time }
+        outcome: { type: [string, 'null'], enum: [action_taken, no_breach, null], description: 'An overturned appeal changes `action_taken` to `no_breach`.' }
         closed_at: { type: [string, 'null'], format: date-time }
         evidence_deleted_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
@@ -3843,8 +4309,9 @@ components:
         - $ref: '#/components/schemas/StatusReportCase'
         - type: object
           properties:
-            review_note: { type: [string, 'null'], description: Internal. }
+            review_note: { type: [string, 'null'], description: 'Internal. The written `reason` of the action that closed the case.' }
             reviewed_by:
+              description: The admin who closed the case; for an account suspension, the approver. This admin cannot review or decide the appeal.
               oneOf:
                 - type: 'null'
                 - $ref: '#/components/schemas/StatusModerationRef'
@@ -3888,23 +4355,184 @@ components:
                 `user_id`, `created_by_admin_id` and `lifted_by_admin_id`
                 instead of `active`, `created_by` and `lifted_by`.
               additionalProperties: true
+            poster_history:
+              type: [object, 'null']
+              description: The poster's other cases. Null when the poster's account no longer exists.
+              properties:
+                times_reported: { type: integer, description: "Other cases about this poster's statuses, whatever their state." }
+                times_actioned: { type: integer, description: 'Of those, the ones whose outcome is `action_taken`.' }
+            actions:
+              type: array
+              description: Every action recorded on the case, oldest first, rejected account suspensions included.
+              items: { $ref: '#/components/schemas/StatusModerationActionRecord' }
+            approval_request:
+              description: The account suspension waiting for a second reviewer, or null.
+              oneOf:
+                - type: 'null'
+                - $ref: '#/components/schemas/StatusModerationActionRecord'
+            appeal:
+              description: The poster's appeal, or null.
+              oneOf:
+                - type: 'null'
+                - $ref: '#/components/schemas/StatusAppeal'
+            rights: { $ref: '#/components/schemas/StatusCaseRights' }
 
-    CloseStatusReportRequest:
+    StatusModerationAction:
+      type: string
+      description: What a reviewer can do with a case. All but `dismiss` remove the status.
+      enum: [dismiss, remove_status, warn_poster, suspend_posting, suspend_account]
+
+    StatusAppealState:
+      type: string
+      enum: [open, in_review, upheld, overturned]
+
+    StatusActionRequest:
       type: object
-      required: [outcome]
+      required: [action, reason]
       additionalProperties: false
       properties:
-        outcome: { type: string, enum: [action_taken, no_breach] }
-        note: { type: string, maxLength: 2000, description: Internal. }
-        suspendPoster:
-          type: object
-          description: With `action_taken` only.
-          required: [reason]
-          additionalProperties: false
+        action: { $ref: '#/components/schemas/StatusModerationAction' }
+        reason: { type: string, minLength: 1, maxLength: 2000, description: Written by the reviewer. Internal; trimmed before the length check. }
+        policyReason:
+          description: 'The reason the poster is told. Required for every action but `dismiss`, and refused with `dismiss`.'
+          allOf:
+            - $ref: '#/components/schemas/StatusReportReason'
+        endsAt: { type: string, format: date-time, description: 'With `suspend_posting` only. In the future. Omit to suspend until lifted.' }
+
+    StatusApprovalDecisionRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 2000, description: Why the suspension is approved or rejected. Internal. }
+
+    StatusAppealDecisionRequest:
+      type: object
+      required: [decision, reason]
+      additionalProperties: false
+      properties:
+        decision: { type: string, enum: [uphold, overturn] }
+        reason: { type: string, minLength: 1, maxLength: 2000, description: "Internal. The poster is told the outcome and the original policy reason, not this text." }
+
+    StatusModerationActionRecord:
+      type: object
+      description: One action on a case, with its approval if it needed one.
+      properties:
+        id: { type: string, format: uuid }
+        action: { $ref: '#/components/schemas/StatusModerationAction' }
+        policy_reason:
+          description: The reason the poster is told. Null for `dismiss`.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/StatusReportReason'
+        reason: { type: string, description: The reviewer's written reason. }
+        by:
+          description: Who took the action, or asked for the suspension.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/StatusModerationRef'
+        approval: { type: string, enum: [not_required, pending, approved, rejected], description: 'Anything but `not_required` is an account suspension.' }
+        decided_by:
+          description: The second reviewer.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/StatusModerationRef'
+        decision_reason: { type: [string, 'null'] }
+        decided_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    StatusAppeal:
+      type: object
+      description: A poster's appeal against a removal. One per case.
+      properties:
+        id: { type: string, format: uuid }
+        case_id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/StatusAppealState' }
+        message: { type: [string, 'null'], description: "What the poster wrote, up to 1000 characters. Optional." }
+        received_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time, description: "72 hours after it arrived. A target, not enforced." }
+        time_left_seconds: { type: [integer, 'null'], description: Negative once overdue; null once decided. }
+        overdue: { type: boolean }
+        assigned_admin_id: { type: [string, 'null'], format: uuid }
+        decided_by_admin_id: { type: [string, 'null'], format: uuid }
+        decision_reason: { type: [string, 'null'] }
+        decided_at: { type: [string, 'null'], format: date-time }
+
+    StatusCaseRights:
+      type: object
+      description: |
+        What the calling admin may do with this case now, worked out from the
+        caller's role and the case. For showing and hiding buttons; the routes
+        check the same rules again.
+      properties:
+        start_review: { type: boolean, description: 'Has `edit`, the case is not closed, and it is not already assigned to the caller.' }
+        actions:
+          type: array
+          description: One entry per action, always all five.
+          items:
+            type: object
+            properties:
+              action: { $ref: '#/components/schemas/StatusModerationAction' }
+              allowed: { type: boolean, description: 'Has `edit`, the case is not closed, and no account suspension is waiting.' }
+              needs_approval: { type: boolean, description: 'True for `suspend_account` only.' }
+              effect: { type: string, description: "The text for the confirm dialog, in English." }
+        approval:
+          type: [object, 'null']
+          description: Deciding the account suspension waiting on this case. Null when none is waiting.
           properties:
-            reason: { $ref: '#/components/schemas/StatusReportReason' }
-            endsAt: { type: string, format: date-time, description: In the future. Omit to suspend until lifted. }
-            note: { type: string, maxLength: 2000, description: Internal. }
+            can_decide: { type: boolean, description: 'Has `approve` and did not ask for the suspension.' }
+            why: { type: [string, 'null'], description: "Why not, in English." }
+        appeal:
+          type: [object, 'null']
+          description: Reviewing the poster's appeal. Null when there is none still to decide.
+          properties:
+            can_review: { type: boolean, description: 'Has `edit` and did not close the case.' }
+            why: { type: [string, 'null'], description: "Why not, in English." }
+
+    StatusAuditEntry:
+      type: object
+      description: One entry in a case's append-only audit log.
+      properties:
+        id: { type: string, format: uuid }
+        event:
+          type: string
+          description: '`appeal_received` and `evidence_deleted` are written by the consumer API, with no admin.'
+          enum:
+            - review_started
+            - evidence_viewed
+            - evidence_media_viewed
+            - action_taken
+            - approval_requested
+            - approval_granted
+            - approval_rejected
+            - posting_suspension_lifted
+            - appeal_received
+            - appeal_review_started
+            - appeal_decided
+            - evidence_deleted
+        action:
+          description: Set on `action_taken` and the three approval events.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/StatusModerationAction'
+        reason: { type: [string, 'null'], description: The written reason given with the decision. }
+        admin:
+          description: 'Null for something the system did. `name` is the admin''s name when the entry was written.'
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/StatusModerationRef'
+        appeal_id: { type: [string, 'null'], format: uuid }
+        metadata:
+          type: [object, 'null']
+          additionalProperties: true
+          description: |
+            Per-event detail, keys in snake_case: `took_over_from` on a
+            takeover; `policy_reason` and `posting_suspension_id` on an
+            action; `action_id` and `requested_by` on the approval events;
+            `decision` on `appeal_decided`; `suspension_id` on a lifted
+            suspension; `retention_days` and `retention_started_at` on
+            `evidence_deleted`.
+        created_at: { type: string, format: date-time }
 
     CreateStatusSuspensionRequest:
       type: object
@@ -5015,14 +5643,22 @@ components:
             - status_posting_suspended
             - status_posting_unsuspended
             - status_evidence_deleted
+            - status_case_urgent
+            - status_case_overdue
+            - status_account_suspension_requested
+            - status_account_suspension_decided
+            - status_appeal_received
+            - status_appeal_decided
         module:
           type: string
           description: |
             The permission module the event belongs to — the feed gates on it.
             The enum is the full module list; only `users`, `roles_permissions`,
             `admin_accounts`, `chats` and `statuses` are currently ever written.
-            `status_auto_hidden` and `status_evidence_deleted` are written by
-            the consumer API with no actor.
+            `status_auto_hidden`, `status_evidence_deleted`,
+            `status_case_urgent`, `status_case_overdue` and
+            `status_appeal_received` are written by the consumer API with no
+            actor.
           enum:
             - dashboard
             - users

@@ -1,9 +1,30 @@
 ---
 name: beevia-refresh
+model: claude-sonnet-5-5
 description: Full Beevia refresh — pull the latest sprint board from Zoho, fast-forward every sub-repo to origin/main, re-audit the API surface, update the four OpenAPI specs, and write a dated project status report. Use when asked to refresh/update the project, do a full review, sync the repos and regenerate the status report, or produce this week's status.
 ---
 
 # Beevia full refresh
+
+## Required model — Sonnet 5.5
+
+Use **`claude-sonnet-5-5`** for this workflow and every delegated code reader or
+reporting subagent. Do not inherit the account default or substitute Fable,
+Opus, or another model without the owner's explicit approval. When spawning
+subagents, select Sonnet 5.5 explicitly and retain the workflow-scoped
+`CLAUDE_CODE_SUBAGENT_MODEL=claude-sonnet-5-5` override.
+
+Launch from the management repository root with:
+
+```bash
+CLAUDE_CODE_SUBAGENT_MODEL=claude-sonnet-5-5 claude -p \
+  --model claude-sonnet-5-5 --permission-mode bypassPermissions --effort high \
+  --output-format text --no-session-persistence \
+  "Use /beevia-refresh and follow its SKILL.md exactly."
+```
+
+If this model is unavailable or usage-limited, report the blocker; do not
+silently fall back. This selection is BeeVia-specific, not a global Claude default.
 
 One command chain that takes the workspace from "stale" to "current": fresh
 board, fresh code, specs reconciled, status report written.

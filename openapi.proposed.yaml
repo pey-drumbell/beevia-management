@@ -405,6 +405,13 @@ paths:
         endpoint requires either a new in-flight status or a deletion-request
         record to read from — see `openapi.admin.proposed.yaml`
         `GET /admin/deletion-requests`, which has the same problem.
+
+        **Update 2026-12-04.** `beevia-api` #124 made deletion three steps
+        (`GET /users/me/deletion-check`, `POST /users/me/deletion-code`, then
+        `DELETE /users/me` with the code) and added an `account_deletions`
+        record. That record is written when the deletion completes, so there is
+        still no in-flight state to report, and only the cards are closed at a
+        partner. This operation is still unbuilt.
       externalDocs:
         description: "PRD §9 Flow 8 edge cases, §7.4 Compliance and Trust"
         url: ./Beevia_PRD.md

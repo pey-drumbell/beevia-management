@@ -58,6 +58,45 @@ info:
     * **Step-up token** — `X-Step-Up-Token: <jwt>`, minted by `POST /auth/step-up`
       (PIN required), short-lived, demanded by `StepUpGuard` on money-moving and
       irreversible actions. A valid session alone is never sufficient.
+    * **Account status** — after verifying the token, `JwtAuthGuard` reads the
+      account on every request. A `suspended`, `deactivated` or `deleted`
+      account gets `403` with `account_suspended`, `account_deactivated` or
+      `account_deleted` (the codes sign-in returns) on every non-public route,
+      and a token whose account no longer exists gets `401` `unauthorized`. A
+      `restricted` account passes the guard: it keeps chat and loses only
+      money (`403` `account_restricted` on the money routes, see Money policy).
+      The socket handshake applies the same rule (`auth_error` with
+      `account_suspended` / `account_deactivated` / `account_deleted`). Open
+      sockets are closed after an `account.status` event (`{ status }`): by
+      this API when a user deletes their own account, and by the admin API
+      when an admin action ends access.
+
+    ## Money policy
+
+    `MoneyPolicyService` is asked before money moves, on the HTTP routes and
+    on the socket payment commands alike. The account must be `active`
+    (`403` `account_restricted` otherwise). The limits are the KYC tier's row
+    in `kyc_tier_limits`, for the tier `GET /kyc/status` reports as
+    `limits_tier`:
+
+    * **Paying out** (`POST /payments/send`, `POST /payments/transfer`,
+      `POST /payments/{id}/pay`, `POST /wallets/withdraw`,
+      `POST /cards/{cardId}/fund`): `403` `kyc_required` with no tier in
+      force; `400` `single_transfer_limit_exceeded` (`details.limit`),
+      `daily_outflow_limit_exceeded` or `monthly_outflow_limit_exceeded`
+      (`details.limit`, `details.remaining`). What counts as outflow is listed
+      under `GET /wallets/limits`.
+    * **Taking money in** (`POST /payments/{id}/accept`,
+      `POST /payments/request`, `POST /topups/initialize`): `400`
+      `max_balance_exceeded` (`details.limit`) when wallet and cached card
+      balances plus the amount would pass the tier's maximum balance.
+    * **Paying someone who cannot take it** (not `active`, or it would pass
+      their maximum): `400` `recipient_cannot_receive`, which does not say
+      which.
+
+    A bank deposit or a paid top-up has already arrived and is credited
+    regardless. The checks read, then act, with no lock, so requests sent
+    together can each pass and overshoot a limit by the amounts in flight.
 
     ## Money
 
@@ -162,9 +201,10 @@ tags:
       There is no socket command for Status; REST is the only transport. The
       server pushes `status.posted`, `status.removed` (`reason`: `deleted`,
       `expired` or `hidden`), `status.viewed` (to the poster, first receipt
-      only) and, from the admin API, `status.report_reviewed`. There are no
-      push notifications. Reactions and replies are ordinary chat messages
-      (see `SendMessageRequest`).
+      only) and, from the admin API, `status.report_reviewed` and
+      `status.notice` (a decision about one of the poster's statuses; see
+      `GET /statuses/notices`). There are no push notifications. Reactions and
+      replies are ordinary chat messages (see `SendMessageRequest`).
   - name: Attachments
     description: Presigned upload/download of client-encrypted blobs.
   - name: Upload
@@ -739,6 +779,14 @@ paths:
         Confirms the BVN exists and returns the available ownership-verification
         methods. Mirrors `POST /kyc/bvn` for the upgrade path. Requires an
         upgrade already in progress.
+
+        Since 2026-12-01 the account's phone must be Nigerian (`+234` and ten
+        digits): the banking partner takes no other, so the lookup is refused
+        before any provider call and the user is told to change their number
+        first (`POST /users/me/contact-change`). Test BVNs (`0000…`, with
+        `KYC_TEST_IDS_ENABLED` on a sandbox) are now answered locally here as
+        they are on `POST /kyc/bvn`; before, this route sent them to the
+        provider as a billed lookup.
       requestBody:
         required: true
         content:
@@ -756,7 +804,7 @@ paths:
                     properties:
                       data: { $ref: '#/components/schemas/BvnLookupResult' }
         '400':
-          description: BVN not found (`bvn_not_found`).
+          description: BVN not found (`bvn_not_found`), or the account's phone is not Nigerian (`nigerian_phone_required`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -781,7 +829,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/UserOk' }
         '400':
-          description: '`face_verification_failed` / `record_verification_failed` / `method_unavailable`.'
+          description: '`face_verification_failed` / `record_verification_failed` / `method_unavailable` / `nigerian_phone_required` (since 2026-12-01; see `POST /upgrade/bvn`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -832,6 +880,12 @@ paths:
         without a NIN, `limits_tier` drops to 0 and `limits` is `null` until
         `POST /kyc/nin` succeeds. Read `limits_tier`, not `tier`, to decide what
         to display.
+
+        Since 2026-12-01 these limits are applied, not only shown (see Money
+        policy in the introduction). At `limits_tier` 0 the account cannot
+        send, pay a request, withdraw to a bank or fund a card
+        (`403 kyc_required`), and cannot accept a send, request money or
+        start a top-up.
 
         This covers the **local** ladder only. Nothing here reports an
         international tier — that remains proposed (`GET /kyc/requirements`,
@@ -905,6 +959,11 @@ paths:
         Confirms the BVN exists and returns the ownership-verification methods
         available (`face`, `record`; `phone` is not yet supported). Does **not**
         validate ownership — call `POST /kyc/bvn/verify-ownership` next.
+
+        Since 2026-12-01 the account's phone must be Nigerian (`+234` and ten
+        digits): the banking partner takes no other, so the lookup is refused
+        before any provider call and the user is told to change their number
+        first (`POST /users/me/contact-change`).
       requestBody:
         required: true
         content:
@@ -922,7 +981,7 @@ paths:
                     properties:
                       data: { $ref: '#/components/schemas/BvnLookupResult' }
         '400':
-          description: BVN not found (`bvn_not_found`).
+          description: BVN not found (`bvn_not_found`), or the account's phone is not Nigerian (`nigerian_phone_required`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -945,7 +1004,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/UserOk' }
         '400':
-          description: '`face_verification_failed` / `record_verification_failed` / `method_unavailable`.'
+          description: '`face_verification_failed` / `record_verification_failed` / `method_unavailable` / `nigerian_phone_required` (since 2026-12-01; see `POST /kyc/bvn`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -1088,14 +1147,46 @@ paths:
     delete:
       tags: [Users]
       operationId: deleteMe
-      summary: Delete my account
+      summary: Delete my account — step 3/3, confirm with the code
       description: |
-        Irreversible. Blocked by a nonzero wallet balance (`nonzero_balance`) or
-        an open send/request. Local data is wiped and deletion is relayed to the
-        relevant partners. Requires a step-up token.
-      security:
-        - accessToken: []
-          stepUpToken: []
+        Irreversible. Takes the 6-digit code texted by
+        `POST /users/me/deletion-code`, plus the optional "Before you go"
+        answer. **No step-up token**: since 2026-12-03 the texted code is the
+        only second factor, and the account PIN is not asked for.
+
+        In order: the blockers of `GET /users/me/deletion-check` are checked
+        again (before the code, so a refusal leaves the code usable); the code
+        is verified and consumed; every live card is closed at the card
+        partner; the caller's statuses are purged; then, in one transaction,
+        an `account_deletions` record is written and the account is
+        tombstoned.
+
+        **Kept:** the identity details (legal name, phone, email, date of
+        birth, address, BVN, NIN, KYC results, partner customer ids and
+        deposit account numbers), AES-256-GCM encrypted with
+        `ACCOUNT_RECORDS_KEY`, for 5 years, with `reason` and `details` in the
+        clear. A daily job then clears the encrypted details together with the
+        user's verification logs, KYC checks and address checks, which stay as
+        they are until then. Wallets are marked `closed` with their ledger
+        history, and messages, receipts, reactions, attachments and call
+        history stay with the conversations they were sent to.
+
+        **Removed:** the `users` row is scrubbed (status `deleted`; phone
+        replaced by a sentinel so the number can register again; email,
+        username, names, photo, BVN, NIN, address and PIN cleared), and
+        sessions, devices, the address book, blocks in both directions,
+        notification preferences and conversation memberships are deleted.
+        Open sockets get `account.status` (`{ status: deleted }`) and are
+        closed; the access token then answers `403` `account_deleted`.
+
+        Only the cards are closed at a partner. The deposit account number is
+        not: a later transfer to it is still credited to the closed wallet and
+        raises a critical alert for a manual refund.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteAccountRequest' }
       responses:
         '200':
           description: Account deleted.
@@ -1109,9 +1200,111 @@ paths:
                       data:
                         type: object
                         properties:
-                          deleted: { type: boolean, example: true }
+                          deleted: { type: boolean, const: true }
+        '400':
+          description: 'Validation failure, or the code is wrong (`otp_invalid`, with `details.attempts_remaining`; also when no code was requested), expired (`otp_expired`) or out of tries (`otp_too_many_attempts`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '409': { $ref: '#/components/responses/Conflict' }
+        '409':
+          description: |
+            Something blocks the deletion: `error` is the first blocker's code
+            (`nonzero_balance`, `nonzero_card_balance`, `card_funds_settling`,
+            `card_transfer_pending`, `open_payment_exists`, `payout_pending`,
+            `topup_pending`) and `details.blockers` lists them all, as
+            `DeletionBlocker`. Also `already_deleted`, returned for any account
+            that is not `active` (in practice a `restricted` one), and
+            `deletion_conflict` when two deletions race.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: '`deletion_unavailable` (`ACCOUNT_RECORDS_KEY` is not set on this server, so nothing is deleted), `card_balance_check_failed` (the card partner did not answer; `details.blockers` as for 409) or `card_close_failed` (a card could not be closed at the partner; cards closed before it stay closed).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /users/me/deletion-check:
+    get:
+      tags: [Users]
+      operationId: getDeletionCheck
+      summary: Delete my account — step 1/3, can I?
+      description: |
+        Whether the account can be deleted now and, if not, everything in the
+        way. An account that still holds money, or still has money moving,
+        cannot be deleted. Blockers, in the order returned: each wallet with a
+        nonzero balance (`nonzero_balance`); per live card one of
+        `card_transfer_pending`, `card_balance_check_failed` (the card partner
+        did not answer), `nonzero_card_balance` or `card_funds_settling` (the
+        available balance is zero but the partner still reports a ledger, held
+        or pending amount); then `open_payment_exists` (sends or requests in
+        `pending` or `reserved`, either side), `payout_pending` and
+        `topup_pending`. Card balances are read live from the card partner on
+        every call.
+
+        Open disputes, support threads and status appeals do not block.
+        Read-only: nothing is sent and nothing changes.
+      responses:
+        '200':
+          description: The verdict. `message` differs for allowed and blocked.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DeletionCheck' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: '`already_deleted`: the account is not `active` (in practice a `restricted` one; suspended, deactivated and deleted accounts are stopped with 403 before the route).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /users/me/deletion-code:
+    post:
+      tags: [Users]
+      operationId: sendDeletionCode
+      summary: Delete my account — step 2/3, text me the code
+      description: |
+        Runs the same check as step 1, then texts a 6-digit `account_deletion`
+        code to the account's phone; the SMS says the code deletes the account.
+        No request body. The code lasts `OTP_TTL_SECONDS` (default 300) and
+        allows `OTP_MAX_ATTEMPTS` (default 5) wrong tries. Call again to
+        resend: a new code replaces the old one, and a call within
+        `OTP_RESEND_COOLDOWN_SECONDS` (default 60) of an unused code is
+        `otp_cooldown`. There is no cap on how many codes can be requested.
+        The `account_deletion` purpose is not accepted by the public
+        `POST /auth/otp/request`.
+      responses:
+        '200':
+          description: Code sent.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DeletionCodeSent' }
+        '400':
+          description: '`otp_cooldown`: asked again too soon.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: "Something blocks the deletion: `error` is the first blocker's code and `details.blockers` lists them all (see `DELETE /users/me`). Also `already_deleted` for an account that is not `active`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: '`deletion_unavailable` (`ACCOUNT_RECORDS_KEY` is not set on this server) or `card_balance_check_failed` (the card partner did not answer).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /users/me/contact-change:
     post:
@@ -1664,7 +1857,7 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/WalletListOk' }
         '400':
-          description: '`bvn_required` / `kyc_profile_required` / `provider_not_implemented`.'
+          description: '`bvn_required` / `kyc_profile_required` / `provider_not_implemented` / `nigerian_phone_required` (since 2026-12-01: the account phone must be `+234`, checked before the banking partner is called).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -1687,11 +1880,19 @@ paths:
         expired and reversed ones do not count. Windows are the Lagos calendar day
         and month. `next` is `null` at Tier 3, so there is nothing to upgrade to.
 
-        This route only **reports**. No send, payout or card funding reads these
-        limits yet (on `origin/main` only this route and `GET /kyc/status` read
-        `kyc_tier_limits`), so the daily, monthly and single-transfer figures
-        describe a cap that is not applied. The card funding limits
-        (`GET /cards/{cardId}/limits`) are separate and are enforced.
+        **Applied since 2026-12-01.** Sends, direct transfers, paying a
+        request, bank payouts and card fundings are refused over the single,
+        daily or monthly figure, and accepting a send, requesting money and
+        starting a top-up are refused over `max_balance` (see Money policy in
+        the introduction for the routes and error codes). With no tier in
+        force (`limits_tier` 0, which includes a BVN-only account whose 30-day
+        grace has run out) every figure is `0`: nothing can be paid out
+        (`kyc_required`), including a withdrawal to the user's own bank, and
+        no send can be accepted, money requested or top-up started
+        (`max_balance_exceeded`). A bank deposit is still credited. Moving
+        money from a card back to the wallet is not limited. The card funding
+        limits
+        (`GET /cards/{cardId}/limits`) are separate and apply as well.
       responses:
         '200':
           description: Limits and usage.
@@ -1943,6 +2144,12 @@ paths:
         Optimistic NGN payout: the wallet is debited immediately and settled on
         the bank webhook, reversing on failure. `insufficient_funds` if the
         balance cannot cover amount + fee. Requires a step-up token.
+
+        Held to the KYC tier limits since 2026-12-01: the amount (without the
+        fee) is checked against the single-transfer limit and the day's and
+        month's outflow before anything is debited. An account with no tier in
+        force cannot withdraw (`kyc_required`), and neither can a restricted
+        one.
       security:
         - accessToken: []
           stepUpToken: []
@@ -1963,11 +2170,16 @@ paths:
                     properties:
                       data: { $ref: '#/components/schemas/WithdrawalReceipt' }
         '400':
-          description: '`insufficient_funds` / validation error.'
+          description: '`insufficient_funds`, `single_transfer_limit_exceeded` (`details.limit`), `daily_outflow_limit_exceeded` / `monthly_outflow_limit_exceeded` (`details.limit`, `details.remaining`) / validation error.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`kyc_required` (no KYC tier in force) or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   # ===========================================================================
   # Top-ups — fund the NGN wallet by card (Paystack)
@@ -1990,6 +2202,11 @@ paths:
 
         The wallet is credited on `POST /webhooks/paystack`; `GET /topups/{reference}`
         is the client-side fallback when that webhook is missed.
+
+        Since 2026-12-01 a top-up that would take wallet and card balances
+        over the tier's maximum balance is refused here, before any checkout
+        exists. A top-up already paid is always credited; if it lands the
+        account over its maximum, the team is alerted and nothing is refused.
       requestBody:
         required: true
         content:
@@ -2006,8 +2223,17 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: '#/components/schemas/Topup' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '400':
+          description: 'Validation or business-rule failure, including `max_balance_exceeded` (`details.limit`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /topups:
     get:
@@ -2079,7 +2305,8 @@ paths:
       description: |
         Issues a virtual NGN card. You set the card's own 4-digit PIN here — it
         authorizes future actions on this card. An issuance fee may be charged; a
-        failed issuance is never charged. Requires a step-up token.
+        failed issuance is never charged. Requires a step-up token. A
+        restricted account cannot be issued a card (since 2026-12-01).
       security:
         - accessToken: []
           stepUpToken: []
@@ -2101,6 +2328,11 @@ paths:
                       data: { $ref: '#/components/schemas/Card' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     get:
       tags: [Cards]
       operationId: listCards
@@ -2257,6 +2489,9 @@ paths:
       description: |
         Permanently closes the card. Requires this card's PIN. **Refused while the
         card still holds money** — withdraw it first, or it would be stranded.
+        Also refused while a funding or withdrawal on the card is still
+        `pending` (since 2026-12-01), because it could land on a card that no
+        longer exists.
       requestBody:
         required: true
         content:
@@ -2266,7 +2501,7 @@ paths:
         '200': { $ref: '#/components/responses/CardOk' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '409':
-          description: '`card_has_balance` — withdraw the remaining balance first.'
+          description: '`card_has_balance` — withdraw the remaining balance first. `card_transfer_pending` — a transfer on this card has not settled yet.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -2286,6 +2521,18 @@ paths:
         `pending` only when the partner is slower, and the outcome then arrives
         by push. The money is moved from the organisation's pool account, where
         deposits are swept, not from the user's own provider account.
+
+        Since 2026-12-01: a funding counts as outflow, so it is also held to
+        the KYC tier's single, daily and monthly limits, on top of this card's
+        own funding limits. A `FAILED`, `REJECTED` or `REVERSED` status in the
+        partner's reply fails the transfer at once and refunds the wallet. A
+        transfer still `pending` after 5 minutes is looked up at the partner
+        by a sweep that runs every 5 minutes and settled from the answer, so a
+        missed webhook no longer leaves the wallet debited. A card the partner
+        has not activated yet is refused (`card_not_ready`) after a live
+        refresh. A funding whose wallet debit fails (for example
+        `insufficient_funds`) is closed as `failed` and no longer counts
+        toward the card's limits.
       requestBody:
         required: true
         content:
@@ -2303,11 +2550,15 @@ paths:
                     properties:
                       data: { $ref: '#/components/schemas/CardTransfer' }
         '400':
-          description: '`insufficient_funds`, `daily_limit_exceeded`, `monthly_limit_exceeded`, `card_transfer_failed` / validation error. A refused funding reserves nothing.'
+          description: "`insufficient_funds`, `daily_limit_exceeded`, `monthly_limit_exceeded` (this card's funding limits), `single_transfer_limit_exceeded`, `daily_outflow_limit_exceeded`, `monthly_outflow_limit_exceeded` (the KYC tier's limits; `details.limit`, and `details.remaining` on the last two), `card_not_ready`, `card_transfer_failed` / validation error. A refused funding reserves nothing."
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: "Wrong card PIN (`card_pin_invalid`), no KYC tier in force (`kyc_required`), or `account_restricted`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /cards/{cardId}/withdraw:
     parameters:
@@ -2321,7 +2572,11 @@ paths:
         PIN. The wallet is credited **only once the partner confirms**; the
         response waits up to 5 s for that, so `status` is usually `completed`.
         A rejection returns `400` `card_transfer_failed`; `pending` only when
-        the partner is slower.
+        the partner is slower. Since 2026-12-01 a restricted account is
+        refused, a card the partner has not activated yet is refused
+        (`card_not_ready`), and a withdrawal still `pending` after 5 minutes
+        is settled by the same sweep as fundings. The KYC tier limits do not
+        apply to a withdrawal from a card.
       requestBody:
         required: true
         content:
@@ -2338,8 +2593,16 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: '#/components/schemas/CardTransfer' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '400':
+          description: 'Validation or business-rule failure, including `card_not_ready` and `card_transfer_failed`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '403':
+          description: 'Wrong card PIN (`card_pin_invalid`), or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /cards/{cardId}/transfers:
     parameters:
@@ -2659,11 +2922,14 @@ paths:
         strict search (every term) finds nothing, it is retried with the
         terms OR'd, still ranked, so a whole typed question finds its answer.
 
-        Searches the caller's resolved language **only**, with no `en-US`
-        fallback, so one answer never appears once per locale. An article
-        not yet translated into that language is readable by slug but does not
-        appear in search results. Stemming uses the English dictionary for
-        every language.
+        Since 2026-12-01 it searches the caller's resolved language **and**
+        the default (`en-US`) together and returns one hit per answer, in the
+        caller's language where a translation matched and in `en-US`
+        otherwise. So a phone set to `en-GB`, or any language with no
+        translated rows, now finds the `en-US` answers; before, search matched
+        the exact locale only and returned nothing. A hit can therefore be in
+        a different language from the rest of the page. Stemming uses the
+        English dictionary for every language.
       parameters:
         - name: q
           in: query
@@ -3057,6 +3323,15 @@ paths:
         NGN row unconditionally), so this is NGN → NGN only. A wider contract —
         source-wallet selection and a locked FX quote — is designed in
         `openapi.proposed.yaml`.
+
+        Since 2026-12-01 the sender is held to the KYC tier limits and the
+        recipient must be able to take the money (see Money policy in the
+        introduction); both are checked before the escrow hold, so a refusal
+        leaves nothing behind. `payment.updated` and `activity.updated` now
+        reach both parties for a send made without a `conversationId` too,
+        with `conversation_id` and `message_id` null. Over the socket, the
+        `payment.send` ACK is `{ ok, request_id, data: <Payment> }`: the
+        payment itself, no longer wrapped in the REST envelope.
       security:
         - accessToken: []
           stepUpToken: []
@@ -3068,11 +3343,16 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/PaymentOk' }
         '400':
-          description: '`insufficient_funds` / `recipient_not_found` / `cannot_pay_self` / validation error.'
+          description: '`insufficient_funds` / `recipient_not_found` / `cannot_pay_self` / `single_transfer_limit_exceeded` (`details.limit`) / `daily_outflow_limit_exceeded` / `monthly_outflow_limit_exceeded` (`details.limit`, `details.remaining`) / `recipient_cannot_receive` / validation error.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`kyc_required` (no KYC tier in force) or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /payments/transfer:
     post:
@@ -3094,6 +3374,11 @@ paths:
 
         NGN → NGN only; the currency is resolved server-side via `activeNgn()`.
         Requires a step-up token.
+
+        Since 2026-12-01 the sender is held to the KYC tier limits and the
+        recipient must be able to take the money (see Money policy in the
+        introduction). A replay of an `idempotencyKey` already recorded
+        returns the payment before those checks run.
       security:
         - accessToken: []
           stepUpToken: []
@@ -3105,11 +3390,16 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/PaymentOk' }
         '400':
-          description: '`insufficient_funds` / `recipient_not_found` / `cannot_pay_self` / `recipient_no_wallet` / validation error.'
+          description: '`insufficient_funds` / `recipient_not_found` / `cannot_pay_self` / `recipient_no_wallet` / `single_transfer_limit_exceeded` (`details.limit`) / `daily_outflow_limit_exceeded` / `monthly_outflow_limit_exceeded` (`details.limit`, `details.remaining`) / `recipient_cannot_receive` / validation error.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: '`kyc_required` (no KYC tier in force) or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /payments/recipients:
     get:
@@ -3158,6 +3448,11 @@ paths:
 
         NGN only; the requester cannot nominate a receive currency. The wider
         contract is designed in `openapi.proposed.yaml`.
+
+        Since 2026-12-01 a request is refused when the requester is restricted
+        or the amount would take their wallet and card balances over the
+        tier's maximum balance. Both parties get `payment.updated` and
+        `activity.updated` whether or not there is a `conversationId`.
       requestBody:
         required: true
         content:
@@ -3165,7 +3460,16 @@ paths:
             schema: { $ref: '#/components/schemas/RequestMoneyRequest' }
       responses:
         '200': { $ref: '#/components/responses/PaymentOk' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '400':
+          description: 'Validation or business-rule failure, including `max_balance_exceeded` (`details.limit`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '403':
+          description: '`account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /payments/{id}/accept:
     parameters:
@@ -3178,9 +3482,23 @@ paths:
         Settles the escrow into the recipient's wallet. Only the counterparty may
         accept (`not_recipient`). Note that no step-up is required to accept —
         the action only moves money *toward* the caller.
+
+        Since 2026-12-01 accepting is refused when the caller is restricted or
+        the amount would take their wallet and card balances over the tier's
+        maximum balance. The send stays reserved until it is declined or
+        expires.
       responses:
         '200': { $ref: '#/components/responses/PaymentOk' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '400':
+          description: '`max_balance_exceeded` (`details.limit`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '403':
+          description: 'Not the recipient (`not_recipient`), or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
@@ -3210,18 +3528,26 @@ paths:
         **Takes no request body.** The payer cannot choose a source wallet,
         attach a locked FX quote, or pay an amount other than the one requested.
         A body covering all three is designed in `openapi.proposed.yaml`.
+
+        Since 2026-12-01 the payer is held to the KYC tier limits and the
+        requester must be able to take the money (see Money policy in the
+        introduction).
       security:
         - accessToken: []
           stepUpToken: []
       responses:
         '200': { $ref: '#/components/responses/PaymentOk' }
         '400':
-          description: '`insufficient_funds` / validation error.'
+          description: '`insufficient_funds` / `single_transfer_limit_exceeded` (`details.limit`) / `daily_outflow_limit_exceeded` / `monthly_outflow_limit_exceeded` (`details.limit`, `details.remaining`) / `recipient_cannot_receive` / validation error.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
+        '403':
+          description: 'Not the payer of this request (`not_payer`), no KYC tier in force (`kyc_required`), or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   /payments/{id}/cancel:
     parameters:
@@ -3984,8 +4310,8 @@ paths:
   # Statuses (beevia-api #114-#118, 23 Nov 2026; schema 0.0.58)
   #
   # Fixed paths are declared before `/statuses/{id}` in the controller, so
-  # `uploads`, `audience`, `feed`, `mine`, `mutes` and `reports` are never
-  # read as an id.
+  # `uploads`, `audience`, `feed`, `mine`, `mutes`, `reports` and `notices`
+  # are never read as an id.
   # ===========================================================================
 
   /statuses/uploads:
@@ -4379,6 +4705,122 @@ paths:
                         type: array
                         items: { $ref: '#/components/schemas/MyStatusReport' }
 
+  /statuses/notices:
+    get:
+      tags: [Statuses]
+      operationId: listStatusNotices
+      summary: My status notices
+      description: |
+        What Beevia decided about the caller's own statuses: the last 50,
+        newest first. A notice is a removal (`status_removed`), a warning, a
+        posting suspension, or the decision on an appeal (`appeal_upheld`: the
+        removal stands; `appeal_overturned`: it is reversed). `message` is
+        ready to show in the caller's language (`Accept-Language`), with the
+        reason in words. A removal also carries `can_appeal`,
+        `appealable_until` and the appeal once there is one. New notices also
+        arrive as the `status.notice` socket event, sent by the admin API.
+        Not paged.
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguageHeader'
+      responses:
+        '200':
+          description: The caller's notices.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 50
+                        items: { $ref: '#/components/schemas/StatusNotice' }
+
+  /statuses/notices/read:
+    post:
+      tags: [Statuses]
+      operationId: markStatusNoticesRead
+      summary: Mark notices read
+      description: |
+        The notices named in `ids`, or every unread notice when `ids` is left
+        out; a POST with no body is accepted. Idempotent: a notice already
+        read keeps its `read_at`, and ids that are not the caller's are
+        ignored. `marked` is how many changed.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadStatusNoticesRequest' }
+      responses:
+        '200':
+          description: Marked.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          marked: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /statuses/notices/{id}/appeal:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    post:
+      tags: [Statuses]
+      operationId: appealStatusRemoval
+      summary: Appeal a removal
+      description: |
+        For a `status_removed` notice while `can_appeal` is true: one appeal
+        per removal, before the notice's `appealable_until`, with an optional
+        message; a POST with no body is accepted. Compliance is given 72 hours
+        to decide: the appeal is written with that target, logged in the
+        case's audit log and the admin activity feed, and announced to the
+        admin API's status moderators as `status.appeal_received`. The
+        decision comes back as an `appeal_upheld` or `appeal_overturned`
+        notice. Returns the notice with its appeal.
+
+        The evidence of the reported status is kept while the removal can
+        still be appealed and while an appeal is waiting.
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguageHeader'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppealStatusRequest' }
+      responses:
+        '201':
+          description: The appeal was received.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StatusNotice' }
+        '400':
+          description: 'Validation failure, or the notice is not a removal (`status_not_appealable`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: "No such notice, or not the caller's (`status_notice_not_found`)."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: 'The appeal window has passed (`status_appeal_window_closed`), or this removal was already appealed (`status_appeal_exists`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
   /statuses/{id}:
     parameters:
       - $ref: '#/components/parameters/PathId'
@@ -4533,7 +4975,9 @@ paths:
 
         One case per status and one report per person: a repeat from the same
         person returns the same `report_id` and changes nothing. A new reporter
-        reopens a closed case. `harassment_or_threats` and
+        reopens a closed case, which starts over with its own priority and
+        deadline and no reviewer; a case already in review stays with its
+        reviewer. `harassment_or_threats` and
         `nudity_or_sexual_content` are due for review in 24 hours, the rest in
         72; the earliest deadline wins. **The third different reporter hides
         the status** from everyone but its poster until the case is reviewed
@@ -5513,7 +5957,7 @@ components:
                 properties:
                   data: { $ref: '#/components/schemas/ConversationLanguage' }
     Forbidden:
-      description: Authenticated but not permitted for this resource.
+      description: 'Authenticated but not permitted for this resource. Every authenticated route also answers 403 with `account_suspended`, `account_deactivated` or `account_deleted` once the account is in that state, whatever the token says.'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -5655,7 +6099,7 @@ components:
                     items: { $ref: '#/components/schemas/LedgerEntry' }
                   meta: { $ref: '#/components/schemas/PaginationMeta' }
     Unauthorized:
-      description: 'Missing/invalid access token (`unauthorized`) or missing/invalid step-up token (`step_up_required`, `step_up_invalid`, `step_up_mismatch`).'
+      description: 'Missing/invalid access token, or a valid token whose account no longer exists (`unauthorized`), or missing/invalid step-up token (`step_up_required`, `step_up_invalid`, `step_up_mismatch`).'
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -5780,7 +6224,7 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PublicProfile'
             - type: 'null'
-        title: { type: [string, 'null'], description: Group name, or `null` when `counterpart` carries the identity. }
+        title: { type: [string, 'null'], description: "Group name, or `null` when `counterpart` carries the identity." }
         avatar_url: { type: [string, 'null'], format: uri }
         preview:
           oneOf:
@@ -5818,7 +6262,7 @@ components:
         kind: { type: string, const: payment }
         payment_type: { type: string, enum: [send, request] }
         status: { type: string, description: 'The payment''s status, as on `Payment.status`.' }
-        amount: { type: string, description: Major-unit decimal string, as stored. }
+        amount: { type: string, description: "Major-unit decimal string, as stored." }
         currency_code: { type: string }
         direction: { type: string, enum: [incoming, outgoing] }
         note: { type: [string, 'null'] }
@@ -5854,7 +6298,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         status: { type: string, enum: [queued, generating, sent, failed] }
-        delivered_to: { type: string, format: email, description: The address the file will be sent to, as it stands now. }
+        delivered_to: { type: string, format: email, description: "The address the file will be sent to, as it stands now." }
         transaction_count: { type: integer, minimum: 1, description: Transactions in the period. Never 0; an empty range is refused. }
 
     StatementRequest:
@@ -5876,7 +6320,7 @@ components:
         status: { type: string, enum: [queued, generating, sent, failed] }
         delivered_to: { type: string }
         row_count: { type: [integer, 'null'] }
-        error: { type: [string, 'null'], description: Why it failed, when `status` is `failed`. }
+        error: { type: [string, 'null'], description: "Why it failed, when `status` is `failed`." }
         started_at: { type: [string, 'null'], format: date-time }
         completed_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
@@ -5887,7 +6331,7 @@ components:
       required: [slug, title, icon, article_count]
       properties:
         slug: { type: string }
-        title: { type: string, description: In the caller's language, else `en-US`. }
+        title: { type: string, description: "In the caller's language, else `en-US`." }
         icon: { type: string, description: 'An icon **name** the client maps to its own asset, not a URL.' }
         article_count: { type: integer, minimum: 0, description: Published questions only. }
 
@@ -6433,7 +6877,7 @@ components:
     LimitWindow:
       type: object
       properties:
-        limit: { type: [string, 'null'], description: Naira, 2dp. `null` means no limit. }
+        limit: { type: [string, 'null'], description: "Naira, 2dp. `null` means no limit." }
         used: { type: string, example: '15000.00' }
         remaining: { type: [string, 'null'], description: Never negative. `null` when there is no limit. }
         percent_used: { type: [integer, 'null'], minimum: 0, maximum: 100, description: Rounded. `null` when there is no limit. }
@@ -6447,7 +6891,7 @@ components:
         grace_until: { type: [string, 'null'], format: date-time }
         daily: { $ref: '#/components/schemas/LimitWindow' }
         monthly: { $ref: '#/components/schemas/LimitWindow' }
-        single_transfer_limit: { type: [string, 'null'], description: The most one send, payout or card funding may move. }
+        single_transfer_limit: { type: [string, 'null'], description: "The most one send, payout or card funding may move." }
         max_balance: { type: [string, 'null'], description: Wallet and card balances together. }
         next: { $ref: '#/components/schemas/KycNext' }
 
@@ -6652,7 +7096,7 @@ components:
       required: [keyId, publicKey]
       properties:
         keyId: { type: integer, minimum: 0 }
-        publicKey: { type: string, description: Base64. Opaque to the server — shape is validated, never the cryptography. }
+        publicKey: { type: string, description: "Base64. Opaque to the server — shape is validated, never the cryptography." }
 
     OtpSent:
       type: object
@@ -7253,6 +7697,56 @@ components:
         postalCode: { type: string, minLength: 1, maxLength: 16 }
         country: { type: string, minLength: 2, maxLength: 2, default: NG }
 
+    DeleteAccountRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, pattern: '^\d{6}$', description: 'The code from `POST /users/me/deletion-code`.', example: '050518' }
+        reason:
+          type: string
+          enum: [no_longer_using, using_another_app, too_many_notifications, payment_problem, privacy_concerns, other]
+          description: The answer picked on "Before you go". Leave out when the user skips.
+        details: { type: string, maxLength: 1000, description: '"Tell us more", if the user wrote anything. Trimmed. Stored in the clear on the deletion record.' }
+
+    DeletionBlocker:
+      type: object
+      description: |
+        One thing in the way of deleting the account. `code` says which fields
+        come with it: `nonzero_balance` has `amount` and `currency`;
+        `nonzero_card_balance` has `card_id`, `last4`, `amount` and `currency`;
+        `card_funds_settling`, `card_transfer_pending` and
+        `card_balance_check_failed` have `card_id` and `last4`;
+        `open_payment_exists`, `payout_pending` and `topup_pending` have `count`.
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [nonzero_balance, nonzero_card_balance, card_funds_settling, card_transfer_pending, card_balance_check_failed, open_payment_exists, payout_pending, topup_pending]
+        amount: { type: string, description: "Major units, two decimals.", example: '1500.00' }
+        currency: { type: string, example: NGN }
+        card_id: { type: string, format: uuid }
+        last4: { type: [string, 'null'], example: '4242' }
+        count: { type: integer, minimum: 1 }
+
+    DeletionCheck:
+      type: object
+      properties:
+        can_delete: { type: boolean, description: True when `blockers` is empty. }
+        blockers:
+          type: array
+          items: { $ref: '#/components/schemas/DeletionBlocker' }
+
+    DeletionCodeSent:
+      type: object
+      properties:
+        phone: { type: string, description: "The account phone, masked for the screen.", example: '+234 812 *** 6789' }
+        resend_in_seconds: { type: integer, description: '`OTP_RESEND_COOLDOWN_SECONDS`.', example: 60 }
+        expires_in_seconds: { type: integer, description: '`OTP_TTL_SECONDS`.', example: 300 }
+        dev_otp:
+          type: string
+          description: Only present when `OTP_ECHO` is enabled in non-production environments.
+          example: '050518'
+
     InitiateContactChangeRequest:
       description: Discriminated on `channel` — `phone` requires E.164, `email` requires an email address.
       oneOf:
@@ -7308,7 +7802,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         type: { type: string, enum: [image, video] }
-        size_bytes: { type: integer, description: The declared size until completed, then the measured one. }
+        size_bytes: { type: integer, description: "The declared size until completed, then the measured one." }
         part_size_bytes: { type: integer, example: 5242880 }
         part_count: { type: integer }
         completed: { type: boolean }
@@ -7349,8 +7843,8 @@ components:
       properties:
         type: { type: string, enum: [text, image, video] }
         ciphertext: { type: string, maxLength: 64000, description: 'The text or caption as JSON, sealed with the status key (base64).' }
-        uploadId: { type: string, format: uuid, description: A completed upload of the same type. Required for a photo or video, refused for text. }
-        durationMs: { type: integer, minimum: 1, maximum: 30500, example: 18000, description: Video length. Required for a video, refused for text. }
+        uploadId: { type: string, format: uuid, description: "A completed upload of the same type. Required for a photo or video, refused for text." }
+        durationMs: { type: integer, minimum: 1, maximum: 30500, example: 18000, description: "Video length. Required for a video, refused for text." }
         envelopes:
           type: array
           maxItems: 5000
@@ -7370,7 +7864,7 @@ components:
     StatusMedia:
       type: object
       properties:
-        url: { type: string, format: uri, description: Presigned link to the encrypted file, valid for one hour. }
+        url: { type: string, format: uri, description: "Presigned link to the encrypted file, valid for one hour." }
         size_bytes: { type: [integer, 'null'], description: Measured by the server at upload. }
         duration_ms: { type: [integer, 'null'], description: Declared by the phone; video only. }
 
@@ -7500,6 +7994,50 @@ components:
         state: { type: string, enum: [in_review, closed] }
         outcome: { type: [string, 'null'], enum: [action_taken, no_breach, null] }
         message: { type: string, description: "Already in the reader's language. Never says anything about the other person." }
+
+    ReadStatusNoticesRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Notice ids. Leave out to mark every notice read.
+          items: { type: string, format: uuid }
+
+    AppealStatusRequest:
+      type: object
+      properties:
+        message: { type: string, minLength: 1, maxLength: 1000, description: "Why the poster thinks the removal was wrong, in their own words. Trimmed." }
+
+    StatusNotice:
+      type: object
+      description: |
+        What Compliance decided about one of the caller's statuses. The notice
+        is written by the admin API; this API lists it and takes the appeal.
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [status_removed, warning, posting_suspended, appeal_upheld, appeal_overturned] }
+        status_id: { type: [string, 'null'], format: uuid }
+        policy_reason:
+          description: The reason the poster is told, or null.
+          oneOf:
+            - $ref: '#/components/schemas/StatusReportReason'
+            - type: 'null'
+        message: { type: string, description: "Ready to show, in the reader's language, with the reason in words." }
+        appealable_until: { type: [string, 'null'], format: date-time, description: 'Set on a `status_removed` notice by the admin API (14 days after the removal today); null on the other kinds.' }
+        can_appeal: { type: boolean, description: 'True for a `status_removed` notice with a case behind it, no appeal yet and `appealable_until` still ahead.' }
+        appeal:
+          type: [object, 'null']
+          description: The appeal against this removal, if there is one.
+          properties:
+            id: { type: string, format: uuid }
+            state: { type: string, enum: [open, in_review, upheld, overturned] }
+            created_at: { type: string, format: date-time }
+            decided_at: { type: [string, 'null'], format: date-time }
+        ends_at: { type: [string, 'null'], format: date-time, description: "When a posting suspension ends; null for one that lasts until lifted, and on the other kinds." }
+        read_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
 
     SuccessEnvelope:
       type: object

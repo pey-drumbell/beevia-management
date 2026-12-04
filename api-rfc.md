@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Draft — for review · **updated 2026-08-05** |
 | **Scope** | The complete HTTP surface of `beevia-api` (the consumer API): what exists today, and what the PRD requires that does not exist yet |
-| **Companion artifacts** | [`openapi.yaml`](./openapi.yaml) — implemented, **183 operations** · [`openapi.proposed.yaml`](./openapi.proposed.yaml) — designed but unbuilt, **32 operations** (29 net-new + 3 live-endpoint modifications) · [`suggestions.md`](./suggestions.md) · [`Beevia_PRD.md`](./Beevia_PRD.md) |
+| **Companion artifacts** | [`openapi.yaml`](./openapi.yaml) — implemented, **188 operations** · [`openapi.proposed.yaml`](./openapi.proposed.yaml) — designed but unbuilt, **32 operations** (29 net-new + 3 live-endpoint modifications) · [`suggestions.md`](./suggestions.md) · [`Beevia_PRD.md`](./Beevia_PRD.md) |
 | **Sibling RFC** | [`admin-api-rfc.md`](./admin-api-rfc.md) — the `beevia-admin-api` back-office service |
 | **Sources** | `beevia-api/src/**/*.controller.ts`, `beevia-api/src/**/dto/*.ts`, `beevia-db-schema/src/schema/*`, `beevia-api/postman/Beevia.postman_collection.json`, `Beevia_PRD.pdf` |
 | **Base path** | `/api/v1` (global prefix set in `src/main.ts`; `/i/:code` is explicitly excluded) |
@@ -111,6 +111,8 @@ The duplication between the Zod schema and the DTO class is a maintenance hazard
 
 The guard cross-checks the step-up token's `sub` against the session user, which correctly prevents token transplant.
 
+> **Update 2026-12-04.** The list above is the 2026-08-05 count. On `origin/main` today `StepUpGuard` is on eight routes: `POST /payments/send`, `POST /payments/transfer`, `POST /payments/{id}/pay`, `POST /wallets/withdraw`, `POST /users/me/contact-change`, `POST /cards`, `POST /cards/{cardId}/reveal-pin` and `PATCH /cards/{cardId}/limits`. **`DELETE /users/me` is no longer one of them**: since `beevia-api` #124 (3 Dec) it is confirmed by a code texted to the account phone, and the PIN is not asked for (§5.30). `JwtAuthGuard` also reads the account's status on every request since #120 (1 Dec): a suspended, deactivated or deleted account gets `403` at once, where before it kept working until the access token expired.
+
 Note the asymmetry: `accept` and `decline` are *not* step-up gated. That is defensible — accepting moves money toward the caller, declining returns it to the sender — but it is an implicit policy that should be written down rather than inferred.
 
 ### 2.6 Money
@@ -153,12 +155,12 @@ Consumer API only. The admin service is inventoried in [`admin-api-rfc.md`](./ad
 | Auth & Onboarding | **16** | 3 | Session listing/revocation missing. **+3 (2026-11-12, §5.26):** Forgot PIN (`/auth/pin/reset/request`, `/verify`, `/auth/pin/reset`) |
 | KYC | **8** | **2** | Local ladder only. **+1 (2026-11-10, §5.24):** `DELETE /kyc/nin`, a test-only reset that is a `404` unless `KYC_RESET_ENABLED` is on. **+2, −1 (2026-11-06, §5.22):** `POST /kyc/nin` and `GET /kyc/status` shipped, and the Entrust document check (`POST /kyc/id/start`) was removed. `GET /kyc/status` left the proposed file; the international tier is still unbuilt |
 | **Upgrade** | **6** | 0 | **New.** Parallel KYC ladder for chat_only → chat_banking. `POST /upgrade/nin` was added 2026-11-06 and **removed 2026-11-09** (§5.23): the NIN is no longer part of the upgrade |
-| Users | 14 | 7 | +2 contact-change. No consent, limits, deletion-status or export surface |
+| Users | **16** | 7 | +2 contact-change. **+2 (2026-12-03, §5.30):** `GET /users/me/deletion-check` and `POST /users/me/deletion-code`; `DELETE /users/me` now takes a texted code instead of a step-up token. No consent, limits, deletion-status or export surface |
 | Contacts | 2 | **1** | **No longer complete.** `POST /contacts/sync` now accepts 25,000 entries but resolves only the first 500 inline, queueing the rest with **no completion signal** — proposed `GET /contacts/sync/status` |
 | Devices & Keys | 6 | 0 | Complete |
 | Invites | 3 | 0 | Complete (no dispatch, by design) |
 | Currencies | 1 | 0 | Complete |
-| Wallets | **14** | **4** | **+6:** bank list, account resolution, beneficiary rename/remove, and payout listing/status. Bank-transfer payouts are now observable end to end. **+1 (2026-11-06):** `GET /wallets/limits`, NGN only and not enforced (§5.22) |
+| Wallets | **14** | **4** | **+6:** bank list, account resolution, beneficiary rename/remove, and payout listing/status. Bank-transfer payouts are now observable end to end. **+1 (2026-11-06):** `GET /wallets/limits`, NGN only (§5.22); **the limits it reports are enforced since 2026-12-01** (§5.30) |
 | **Top-ups** | **3** | 0 | **New.** Card funding of the NGN wallet via Paystack: initialize, list, status |
 | FX | **0** | 3 | Does not exist |
 | Payments | **9** | 4 | Direct transfer + recipient picker shipped 17 Aug. Still no read path — no `GET /payments`. (Plus the 3 live-endpoint modifications counted below.) |
@@ -175,8 +177,8 @@ Consumer API only. The admin service is inventoried in [`admin-api-rfc.md`](./ad
 | **Disputes** | **4** | 0 | **New 2026-10-28, rebuilt 2026-11-03.** "Report an issue" on a transaction (`POST /disputes`), the user's history, one report, and the open count for the badge. A dispute is now a support thread with a transaction attached. The snapshot of the transaction is built server-side from the reference. Shipped in place of the proposed `POST /payments/{id}/dispute` (§5.18, §5.19) |
 | **Support** | **5** | 0 | **New 2026-11-03.** Chat with Support, availability, and the thread both chats and disputes run on. An AI assistant answers first. Shipped in place of the proposed `/support/tickets` (§5.19) |
 | Webhooks | **3** | 1 | **+1:** `POST /webhooks/paystack` for card top-ups. **−1 (2026-11-06):** `POST /kyc/entrust/webhook` removed with the Entrust check. Card issuer callback still missing |
-| **Statuses** | **17** | 0 | **New 2026-11-23, not in the PRD.** 24-hour posts to the people the poster has written to: resumable uploads, posting with one sealed key per viewer device, feed, viewer list and Seen by, mutes, and reports that hand over the status key (§5.29, §6.8a). No client calls it yet |
-| **Total** | **183** | **29** | +3 live-endpoint modifications = 32 operations in the proposed file |
+| **Statuses** | **20** | 0 | **New 2026-11-23, not in the PRD.** 24-hour posts to the people the poster has written to: resumable uploads, posting with one sealed key per viewer device, feed, viewer list and Seen by, mutes, and reports that hand over the status key (§5.29, §6.8a). **+3 (2026-12-02, §5.30):** the poster's notices, marking them read, and one appeal per removal. No client calls it yet |
+| **Total** | **188** | **29** | +3 live-endpoint modifications = 32 operations in the proposed file |
 
 ---
 
@@ -273,6 +275,8 @@ This is a small amount of work relative to its impact and is the highest value-p
 **No deletion status — and, since 2026-08-06, nothing left to build it on.** `DELETE /users/me` returns `{ deleted: true }` synchronously, but partner-side deletion is asynchronous. Flow 8 explicitly requires that a partner delay surface as *"deletion in progress"*, "not a silent failure", and §7.4 tracks completion within 5 days.
 
 > **Correction.** Every previous edition of this RFC closed this item by noting that "the `user_status` enum already has a `deleting` state with nothing reading it" — i.e. that the hard part was already done. **That is no longer true, and has not been since migration `0027` on 2026-08-06**, which renamed the value to `deactivated` and reassigned it to the admin deactivate path. `AccountDeletionService` writes `deleted` directly, so an account is never observably mid-deletion. The gap is therefore one step wider than this document has been reporting for roughly four weeks: the status this feature was going to read no longer exists, and a deletion-request record is now the more likely design.
+
+> **Update 2026-12-04.** A deletion record now exists: `account_deletions` (`beevia-db-schema` #41, v0.0.60), written by `DELETE /users/me` since `beevia-api` #124. It records that a deletion happened, why, and the identity details to keep for 5 years. It is written in the same transaction that tombstones the account, so it still carries no in-progress state, and the only partner step (closing the cards) runs before it. The gap as stated stands: there is no `GET /users/me/deletion`, and nothing closes the deposit account at the banking partner (§5.30).
 
 **No health probe.** `GET /` returns a static `"Hello World!"` and stays 200 with Postgres down. There is nothing for a load balancer or orchestrator to key on, against a 99.9% uptime objective.
 
@@ -608,8 +612,8 @@ On the client, `beevia-mobile` `main` already had the iOS half: `AppDelegate.swi
 
 Two design points (`suggestions.md` §4.10):
 
-- **Search does not fall back.** It searches the caller's language only, while every read falls back to `en-US`. So for a Spanish user, an untranslated article is readable by link but cannot be found by search. While only English content exists, **search returns nothing for every non-English user**. All tsvectors use the English dictionary regardless of locale; the db-schema commit makes that choice on purpose.
-- **The permission exists, but no role holds it.** db-schema v0.0.44 adds `help_center` to `admin_module` and does not grant it to any role. Until a role is edited through the roles API, every admin gets `403` on all eleven `/admin/help/*` routes, and no FAQ content can be written.
+- **Search does not fall back.** *(Closed 2026-12-01 by `beevia-api` #120: search now matches the caller's language and `en-US` together and keeps one hit per answer; see §5.30.)* It searches the caller's language only, while every read falls back to `en-US`. So for a Spanish user, an untranslated article is readable by link but cannot be found by search. While only English content exists, **search returns nothing for every non-English user**. All tsvectors use the English dictionary regardless of locale; the db-schema commit makes that choice on purpose.
+- **The permission exists, but no role holds it.** db-schema v0.0.44 adds `help_center` to `admin_module` and does not grant it to any role. Until a role is edited through the roles API, every admin gets `403` on all eleven `/admin/help/*` routes, and no FAQ content can be written. **Corrected 2026-12-04: `Super Admin` holds it. `beevia-db-schema`'s `sync.yml` runs the seed after every release, and the seed grants every module to that role; no other role holds it (`suggestions.md` §4.22, correction).**
 
 **Not shipped (as of 28 Oct 14:05 UTC):** disputes and the support conversation (`I347`). Disputes shipped later the same day; see §5.18. #86's commit says so directly: "There is no support-chat backend to point it at." The mobile Help & Support screens (`origin/BVA-I330`, also inside `origin/BVA-I353`) still run on placeholder data (`TODO(support-api)`), including the FAQ screens whose API now exists.
 
@@ -619,7 +623,7 @@ Two design points (`suggestions.md` §4.10):
 
 Four limits (`suggestions.md` §4.11):
 
-- **No admin can answer one yet.** db-schema v0.0.45 adds `disputes` to `admin_module` and grants it to no role, the same as `help_center` a day earlier. Users can file disputes in production now, and every `/admin/disputes` call is `403` until a role is edited.
+- **No admin can answer one yet.** db-schema v0.0.45 adds `disputes` to `admin_module` and grants it to no role, the same as `help_center` a day earlier. Users can file disputes in production now, and every `/admin/disputes` call is `403` until a role is edited. **Corrected 2026-12-04: `Super Admin` holds it. `beevia-db-schema`'s `sync.yml` runs the seed after every release, and the seed grants every module to that role; no other role holds it (`suggestions.md` §4.22, correction).**
 - **Card spending cannot be disputed.** It has no local row to resolve a reference against. The commit says so. It is likely the most disputed category.
 - **No notification on an answer.** Resolving a dispute writes the note and the status. Nothing tells the user, so they see the answer only by reopening the history screen.
 - **`GET /disputes/{id}` with a malformed id returns `500`** (§1.1, `22P02` still unmapped).
@@ -672,12 +676,12 @@ Open points are in `suggestions.md` §4.14.
 **What shipped.** `beevia-api` #100 (5 Nov, 15:13 UTC; the kobo fix) and #101 (6 Nov, 12:58 UTC) and `beevia-db-schema` #32 and #33 (v0.0.51, v0.0.52). **Consumer operations go from 158 to 160**: four added (`POST /kyc/nin`, `POST /upgrade/nin`, `GET /kyc/status`, `GET /wallets/limits`) and two removed (`POST /kyc/id/start`, `POST /kyc/entrust/webhook`). Two proposals shipped, and both left `openapi.proposed.yaml`.
 
 - **Banking now starts at Tier 2, and Tier 2 needs a NIN.** There is no Tier 1. `POST /kyc/nin` and `POST /upgrade/nin` look the NIN up with YouVerify and compare it to the BVN already verified: the same date of birth, and the BVN's first and last names among the NIN's names (any order; case and accents ignored). Five attempts an hour per user; a provider outage is `503 verification_unavailable` and alerts Slack. Onboarding and upgrade provisioning now wait for the NIN, `POST /upgrade/profile` refuses without it (`nin_required`), and `POST /wallets` refuses a **new** NGN account without it. Wallets that already exist are untouched.
-- **Existing banking users are not cut off, for 30 days.** Migration 0051 puts every user with a verified BVN at `kyc_level` 1 with `kyc_grace_until` thirty days out (about 6 Dec, if it ran at the release). `GET /kyc/status` reports `tier` 0 and `limits_tier` 2 for them until the grace ends. Because nothing reads the limits yet (below), the end of the grace changes nothing today.
+- **Existing banking users are not cut off, for 30 days.** Migration 0051 puts every user with a verified BVN at `kyc_level` 1 with `kyc_grace_until` thirty days out (about 6 Dec, if it ran at the release). `GET /kyc/status` reports `tier` 0 and `limits_tier` 2 for them until the grace ends. Because nothing reads the limits yet (below), the end of the grace changes nothing today. *(Since 2026-12-01 it does: see §5.30.)*
 - **The Entrust (Onfido) document check is gone.** `POST /kyc/id/start` and `POST /kyc/entrust/webhook` were removed, with the service, the env vars and the Postman requests. The Entrust columns stay in `users` until nothing reads them. This was the only document-verification path in the API, and `POST /kyc/international/start` (still proposed) described itself as mirroring it.
 - **Card amounts were read as naira when the partner sends kobo (#100).** The commit says three NGN 100 fundings left NGN 300 on a card the app showed as NGN 30,000, and that the withdrawal pre-check passed NGN 2,000 and NGN 10,000 on to Anchor, which refused them. Card balance, activity spend rows and card statement lines now divide by 100, through one `fromMinorUnits`. A withdrawal above the card's balance now stops with "That is more than this card holds" before anything is sent. **`GET /cards/{id}/transactions` still passes the partner's payments through unchanged, so its `amount` is in kobo**, the only money field in the API that is. The commit says no card payment has happened yet. It also shows that three fundings reached a card after #97, in whichever environment the author used, which the 5 Nov edition could not say.
 - **`GET /kyc/status` shipped, narrower than proposed.** It returns `tier` (0, 2 or 3), `limits_tier`, the five steps (`email`, `bvn`, `nin`, `profile`, `address`), `grace_until`, `next` (the next tier and what it still needs) and the limits in force. It carries no international tier and no unlocked currencies, which was most of what the proposal asked for (§4.3).
 - **`GET /wallets/limits` shipped, in a different shape from the proposal.** The proposal returned a list of `CurrencyLimits` (`per_transaction_max`, `daily_max`, `daily_remaining`, ...). The route returns one NGN object: `daily` and `monthly` as `{ limit, used, remaining, percent_used }`, plus `single_transfer_limit`, `max_balance`, `tier`, `limits_tier`, `grace_until` and `next`. Amounts are naira strings. "Used" is money that left the wallet: P2P sends, requests the user paid, bank payouts without the fee, and card fundings whose wallet debit went through, per Lagos day and month. The monthly and single-transfer limits are new columns on `kyc_tier_limits` (migration 0052); the single-transfer limit is seeded at each tier's daily limit and the monthly one is **not seeded**, so it reads as no limit.
-- **The tier limits are reported and not applied.** On `origin/main` only `GET /kyc/status` and `GET /wallets/limits` read `kyc_tier_limits`. No send, payout or card funding checks the daily, monthly, single-transfer or maximum-balance figure. `kyc_holds` (money received above a Tier 2 cap, parked until upgrade) has no code, and neither has Tier 3: there is no address-verification route or webhook behind `address_verifications`. The migration comment says an admin can change the limits, and `beevia-admin-api` has no route that does. The seeded Tier 2 figures (NGN 200,000 a day, NGN 500,000 held) are the commit's reading of the CBN figures.
+- **The tier limits are reported and not applied.** *(No longer true: enforced since 2026-12-01, `beevia-api` #120, §5.30. `kyc_holds`, Tier 3 and an admin route for the limits are still unbuilt.)* On `origin/main` only `GET /kyc/status` and `GET /wallets/limits` read `kyc_tier_limits`. No send, payout or card funding checks the daily, monthly, single-transfer or maximum-balance figure. `kyc_holds` (money received above a Tier 2 cap, parked until upgrade) has no code, and neither has Tier 3: there is no address-verification route or webhook behind `address_verifications`. The migration comment says an admin can change the limits, and `beevia-admin-api` has no route that does. The seeded Tier 2 figures (NGN 200,000 a day, NGN 500,000 held) are the commit's reading of the CBN figures.
 - **The app cannot complete onboarding against this contract.** Neither `beevia-mobile` `main` nor `origin/BVA-I353` calls `POST /kyc/nin` or `POST /upgrade/nin`, or reads `nin_verified` or the `nin` next step. A new banking user who finishes the BVN and profile steps gets a `200` and no account is ever queued. The client only reads `GET /wallets`, so there is no `400` for it to show.
 - **The Transaction Limits screen on the branch reads the old proposal.** `BVA-I353`'s `wallet_limits.dart` reads `per_transaction_max`, `daily_max`, `daily_remaining`, `monthly_max` and `monthly_remaining`, and takes the first item of a list. Against the shipped object every one of those is absent, so the parser yields zeros and the usage card would read 0 of 0. The screen's own header cites `openapi.proposed.yaml`. `BVA-I362` (the endpoint) is still In progress on the board while its code is merged, and `BVA-I361` (the screen) is still In progress.
 
@@ -695,7 +699,7 @@ Open points are in `suggestions.md` §4.15.
 - **The limits routes were broken for most users from publication until 6 Nov 15:08 UTC (#102).** `GET /wallets/limits` and `GET /kyc/status` read the tier's row with the generic `findById`, but `kyc_tier_limits` is keyed by `tier` and has no `id` column, so the data layer threw before any query ran and the exception filter returned `500 database_error` for every user on Tier 2 or 3 and for BVN-only users in their grace period, which is every existing banking user. The unit specs mocked `findById`, so they could not see it; the fix adds a database-backed spec. **The 6 Nov edition described both routes from the code and the commit message and did not catch this.** It also said the branch's limits screen would read zeros; against the code as published it would have met a `500`.
 - **`POST /activity/seen` (#105, with schema 0.0.53).** Sets `users.activity_seen_at` from the database clock and returns `{ count: 0, seen_at }`. From then on `unattended_count` (on `GET /activity`, `GET /activity/unattended-count` and `activity.updated`) counts only messages, missed calls and money awaiting the user that arrived **after** that mark; before a user's first visit it is unchanged. `requires_attention` on each row is unchanged. Every device of the user receives `activity.updated` with `changed_type: seen` and `unattended_count: 0`. **Nothing on `beevia-mobile` calls it**, so the badge behaves as before; the client's `activity.updated` handler already copies `unattended_count` into the badge, which is the half of the work that is in place.
 - **The support assistant can be taken over (#103, with admin-api #31).** `POST /admin/support/conversations/{id}/take-over` moves a thread the assistant holds to the agent at once. The admin API queues a job on the Redis both services share (BullMQ `support-takeover`); a worker in `beevia-api` asks the assistant for a handover note and posts it as the system note the inbox already shows, or posts a plain note if the assistant is off or fails. The assistant's own reply is now applied under a row lock and only while the thread is still `with_assistant`; a reply that arrives after the takeover is dropped and logged as `superseded`. No consumer route changed.
-- **Not touched, and still true from 6 Nov.** Nothing applies the tier limits (no send, payout or card funding reads them). `kyc_holds`, Tier 3 and any admin route for the limits have no code. `isSubjectConsent` is still a constant. `GET /cards/{id}/transactions` still returns kobo.
+- **Not touched, and still true from 6 Nov.** Nothing applies the tier limits (no send, payout or card funding reads them) *(enforced since 2026-12-01, §5.30)*. `kyc_holds`, Tier 3 and any admin route for the limits have no code. `isSubjectConsent` is still a constant. `GET /cards/{id}/transactions` still returns kobo.
 
 Open points are in `suggestions.md` §4.16.
 
@@ -800,8 +804,8 @@ Auth: 🔓 public · 🔑 access token · 🔐 access + step-up token.
 |---|---|---|---|---|
 | | POST | `/kyc/email` | 🔑 | ✅ |
 | | POST | `/kyc/email/verify` | 🔑 | ✅ |
-| | POST | `/kyc/bvn` | 🔑 | ✅ Lookup only |
-| | POST | `/kyc/bvn/verify-ownership` | 🔑 | 🟡 `face` + `record`; `phone` declared but unavailable |
+| | POST | `/kyc/bvn` | 🔑 | ✅ Lookup only. `400 nigerian_phone_required` for a phone that is not `+234` (2026-12-01) |
+| | POST | `/kyc/bvn/verify-ownership` | 🔑 | 🟡 `face` + `record`; `phone` declared but unavailable. `nigerian_phone_required` as above |
 | | POST | `/kyc/nin` | 🔑 | ✅ **New 2026-11-06.** Matched to the BVN's record; 5 attempts an hour |
 | | DELETE | `/kyc/nin` | 🔑 | 🧪 **New 2026-11-10.** Test only: `404` unless `KYC_RESET_ENABLED=true` |
 | | POST | `/kyc/profile` | 🔑 | ✅ |
@@ -818,8 +822,8 @@ Parallel ladder for `chat_only` users adopting banking. See §5.1 for why this s
 | | GET | `/upgrade/status` | 🔑 | 🟡 Progress for the upgrade cohort only |
 | | POST | `/upgrade/email` | 🔑 | ✅ Entry point; `onboarding_incomplete` / `already_upgraded` |
 | | POST | `/upgrade/email/verify` | 🔑 | ✅ |
-| | POST | `/upgrade/bvn` | 🔑 | ✅ Lookup only |
-| | POST | `/upgrade/bvn/verify` | 🔑 | 🟡 Same `phone` gap as §6.3; path segment differs from KYC |
+| | POST | `/upgrade/bvn` | 🔑 | ✅ Lookup only. `nigerian_phone_required` (2026-12-01); test BVNs are now answered locally, as on `/kyc/bvn` |
+| | POST | `/upgrade/bvn/verify` | 🔑 | 🟡 Same `phone` gap as §6.3; path segment differs from KYC. `nigerian_phone_required` (2026-12-01) |
 | | POST | `/upgrade/profile` | 🔑 | ✅ No `email`; `gender` optional. Requires a verified BVN (`bvn_required`). The NIN requirement added on 2026-11-06 was removed on 2026-11-09 (§5.23) |
 
 ### 6.4 Users
@@ -827,7 +831,9 @@ Parallel ladder for `chat_only` users adopting banking. See §5.1 for why this s
 | | Method | Path | Auth | Status |
 |---|---|---|---|---|
 | | PATCH | `/users/me` | 🔑 | ✅ `avatarUrl: null` removes the photo (2026-11-11) |
-| | DELETE | `/users/me` | 🔐 | 🟡 Synchronous ack; no progress surface |
+| | DELETE | `/users/me` | 🔑 | 🟡 **Changed 2026-12-03.** Step 3/3: body `{ code, reason?, details? }`, **no step-up token**. Blocked by wallet or card money, money still settling, open sends/requests, pending payouts and top-ups. Keeps an encrypted identity record for 5 years. Synchronous ack; no progress surface (§5.30) |
+| | GET | `/users/me/deletion-check` | 🔑 | ✅ **New 2026-12-03.** Step 1/3: `can_delete` and every blocker, with amounts; card balances read live |
+| | POST | `/users/me/deletion-code` | 🔑 | 🟡 **New 2026-12-03.** Step 2/3: same check, then a 6-digit code by SMS; number returned masked. 60 s resend cooldown, no cap on codes; `503 deletion_unavailable` while `ACCOUNT_RECORDS_KEY` is unset |
 | | POST | `/users/me/contact-change` | 🔐 | ✅ **New.** Step-up gated; sends a code to the new contact |
 | | POST | `/users/me/contact-change/verify` | 🔑 | ✅ **New.** Commits the change |
 | | POST | `/users/me/username` | 🔑 | ✅ Set-once |
@@ -863,26 +869,26 @@ Parallel ladder for `chat_only` users adopting banking. See §5.1 for why this s
 | | Method | Path | Auth | Status |
 |---|---|---|---|---|
 | | GET | `/wallets` | 🔑 | ✅ |
-| | POST | `/wallets` | 🔑 | 🟡 Idempotent, but only NGN succeeds; a new account opens without a NIN and starts a 30-day grace (§5.23) |
-| | GET | `/wallets/limits` | 🔑 | 🟡 **New 2026-11-06.** NGN only; reports usage and does not enforce (§5.22) |
+| | POST | `/wallets` | 🔑 | 🟡 Idempotent, but only NGN succeeds; a new account opens without a NIN and starts a 30-day grace (§5.23). `400 nigerian_phone_required` for a phone that is not `+234` (2026-12-01) |
+| | GET | `/wallets/limits` | 🔑 | ✅ **New 2026-11-06.** NGN only. **Enforced since 2026-12-01**: sends, transfers, paid requests, payouts and card fundings are refused over the single, daily or monthly figure, and money in over `max_balance` (§5.30) |
 | | GET | `/wallets/payin-details` | 🔑 | ✅ Returns object with `?walletId`, array without |
 | | GET | `/wallets/beneficiaries` | 🔑 | 🟡 Read-only; rows appear only after a withdrawal |
 | | GET | `/wallets/transactions` | 🔑 | ✅ Paginated |
 | | GET | `/wallets/{walletId}/transactions` | 🔑 | ✅ Paginated |
-| | POST | `/wallets/withdraw` | 🔐 | 🟡 NGN only; optimistic debit; no status lookup |
+| | POST | `/wallets/withdraw` | 🔐 | 🟡 NGN only; optimistic debit; no status lookup. Held to the tier limits since 2026-12-01; `403 kyc_required` with no tier in force, `403 account_restricted` (§5.30) |
 
 ### 6.7 Payments
 
 | | Method | Path | Auth | Status |
 |---|---|---|---|---|
-| | POST | `/payments/send` | 🔐 | 🟡 NGN-only; no source wallet, no preview |
-| | POST | `/payments/transfer` | 🔐 | 🟡 **New.** Direct, non-escrow, idempotent on `idempotencyKey`; NGN-only, targets a user id |
+| | POST | `/payments/send` | 🔐 | 🟡 NGN-only; no source wallet, no preview. Tier limits and `recipient_cannot_receive` since 2026-12-01 (§5.30) |
+| | POST | `/payments/transfer` | 🔐 | 🟡 **New.** Direct, non-escrow, idempotent on `idempotencyKey`; NGN-only, targets a user id. Tier limits and `recipient_cannot_receive` since 2026-12-01 |
 | | GET | `/payments/recipients` | 🔑 | ✅ **New.** Banking-only search, 20 rows, no phone returned |
 | | GET | `/payments/recent-recipients` | 🔑 | ✅ **New.** Distinct recent sends, 15 rows |
-| | POST | `/payments/{id}/accept` | 🔑 | ✅ |
+| | POST | `/payments/{id}/accept` | 🔑 | ✅ `400 max_balance_exceeded` / `403 account_restricted` since 2026-12-01 |
 | | POST | `/payments/{id}/decline` | 🔑 | ✅ |
-| | POST | `/payments/request` | 🔑 | 🟡 NGN-only; no currency selection |
-| | POST | `/payments/{id}/pay` | 🔐 | 🟡 Empty body; no wallet choice, no mismatch amount |
+| | POST | `/payments/request` | 🔑 | 🟡 NGN-only; no currency selection. `400 max_balance_exceeded` / `403 account_restricted` since 2026-12-01 |
+| | POST | `/payments/{id}/pay` | 🔐 | 🟡 Empty body; no wallet choice, no mismatch amount. Tier limits and `recipient_cannot_receive` since 2026-12-01 |
 | | POST | `/payments/{id}/cancel` | 🔑 | ✅ |
 
 Escrow mechanics themselves are sound: a 24-hour hold scheduled through BullMQ, hold-before-write ordering so a rejected send leaves no payment row behind, idempotent expiry, and auto-return on decline or timeout.
@@ -907,7 +913,34 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 
 **Spec corrections that were wrong before today.** `GET`/`PATCH /users/me/settings` were documented with `messageHistorySyncEnabled` only. `readReceiptsEnabled` has been accepted and returned since `ae348eb` (30 Jul). The spec now has all three fields, and `UpdateSettingsRequest` no longer marks one of them required. The audit compares routes, so it could not see this.
 
-**Open points.** From reading the code; nothing was run. They are in `suggestions.md` §4.21: no role holds `statuses`; the review deadlines are as long as a status lives; a deleted status cannot be reported; the evidence key is stored in the clear; the evidence file is served with a content type the poster chose; upload size is enforced only at complete; and the daily limit can be reset by deleting.
+**Open points.** From reading the code; nothing was run. They are in `suggestions.md` §4.21: no role holds `statuses` (**corrected 2026-12-04: Super Admin does, through the seed; §5.30**); the review deadlines are as long as a status lives; a deleted status cannot be reported; the evidence key is stored in the clear; the evidence file is served with a content type the poster chose; upload size is enforced only at complete; and the daily limit can be reset by deleting.
+
+---
+
+### 5.30 Tier limits enforced, access that ends at once, status appeals, and a three-step account deletion (2026-12-04)
+
+**What shipped.** `beevia-api` #120 (1 Dec, 16:06 UTC; eight commits, whose messages describe findings from a live test on `api.dev`), #121 (1 Dec, 16:28 UTC), #122 (2 Dec, 21:17 UTC) and #123 with #124 (3 Dec, 19:04 UTC); `beevia-db-schema` #40 (v0.0.59, migration `0057_status_moderation`) and #41 (v0.0.60, migration `0058_account_deletions`). `beevia-api` pins schema 0.0.60. **Consumer operations go from 183 to 188**: three under `/statuses/notices` and two under `/users/me`. None was a proposed operation, so `openapi.proposed.yaml` is unchanged. WebSocket commands stay at 47. Twenty-one existing operations were updated in place in `openapi.yaml`. Everything below was read from the code on `origin/main` unless it says "per the commit"; nothing was run.
+
+- **The KYC tier limits are enforced (#120, `f10cc98`).** A new `MoneyPolicyService` is asked before money moves, by the HTTP routes and the socket payment commands alike. Paying out (`POST /payments/send`, `/payments/transfer`, `/payments/{id}/pay`, `POST /wallets/withdraw`, `POST /cards/{id}/fund`) needs an `active` account and a tier in force, and must fit the single-transfer limit and the day's and month's outflow: `403 kyc_required`, `400 single_transfer_limit_exceeded` (`details.limit`), `400 daily_outflow_limit_exceeded` / `monthly_outflow_limit_exceeded` (`details.limit`, `details.remaining`). Taking money in (`POST /payments/{id}/accept`, `POST /payments/request`, `POST /topups/initialize`) must keep wallet plus cached card balances under the tier's maximum: `400 max_balance_exceeded`. Paying someone who is not `active` or would pass their maximum is `400 recipient_cannot_receive`, which does not say which. Per the commit, the live test had sent NGN 250,000 over the 200,000 Tier 2 limit and held NGN 100,000,000 against a 500,000 maximum. This closes the "reported, not applied" finding of §5.22 and §5.23.
+- **What the limits do not cover.** A bank deposit and an already-paid top-up are credited whatever the balance, with a Slack warning (`max_balance_exceeded`) when the account ends up over. Moving money from a card back to the wallet checks only that the account is active. The checks read and then act with no lock, so parallel requests can each pass; the commit says so and names serialising a user's outflows as a follow-up. The monthly limit is still unseeded (§5.22), so it reads as no limit unless someone has set it. `kyc_holds`, Tier 3 and an admin route for the limits still have no code.
+- **The NIN grace now has a consequence.** `effectiveTier` treats a BVN-only account as Tier 2 until `kyc_grace_until` and as Tier 0 after it, and Tier 0 means every limit is zero. Migration 0051 gave every existing banking user 30 days from the day it ran (about 6 Dec, §5.22). From that moment such a user who has not added a NIN gets `403 kyc_required` on every send, paid request, card funding **and bank withdrawal**, and cannot accept a send, request money or start a top-up. Their balance stays, and the only way to move it is `POST /kyc/nin`. On 24 Nov the end of the grace changed nothing; since 1 Dec it stops money. Whether `beevia-mobile` offers the NIN step was not checked here.
+- **A restricted account loses money and keeps chat (#120).** `403 account_restricted` on all of the above, on `POST /cards` and on `POST /cards/{id}/withdraw`. Before, the money code looked only at the wallet's status.
+- **Access ends when the account's status changes (#120, `99011f9`).** `JwtAuthGuard` now reads the user row on every authenticated request. `suspended`, `deactivated` and `deleted` get `403 account_suspended` / `account_deactivated` / `account_deleted`, and a token whose account is gone gets `401`. The socket handshake applies the same rule (`auth_error`). Per the commit, a suspended user kept the whole API until the access token expired, 24 hours on `api.dev`, and an open socket outlived the suspension entirely. Open sockets are closed from two places: `beevia-api` closes them when a user deletes their own account (`RealtimeService.endUserSockets`), and `beevia-admin-api` closes them when an admin action ends access (`1386cb4`, 1 Dec: `accountStatusToUser`, through the shared Redis adapter). Both send `account.status` `{ status }` first. The guard costs one extra read of the `users` row on every authenticated request.
+- **Card transfers settle without the webhook (#120 `2c28d01`, #121).** Per the commit, Anchor has never sent a `cardTransfer.*` webhook to `api.dev`, so a funding it rejected stayed pending with the wallet debited. Now a `FAILED`, `REJECTED` or `REVERSED` status in Anchor's reply fails the transfer at once and refunds the wallet; a sweep every 5 minutes (BullMQ `card-transfer-reconcile`) looks up each transfer still pending after 5 minutes and settles it through the existing idempotent path; a transfer with no partner id raises one critical Slack alert for a person rather than being reversed blind. `POST /cards/{id}/terminate` refuses with `409 card_transfer_pending` while a transfer is open, and fund and withdraw refuse a card Anchor has not activated yet (`400 card_not_ready`). #121 closes a funding whose wallet debit fails as `failed`, so it no longer counts toward the card's limits. Nothing here changes §5.20: card limits still cap funding and not spending, a merchant payment still cannot be disputed, and `GET /cards/{id}/transactions` still returns kobo.
+- **Smaller fixes in #120.** `POST /upgrade/bvn` now answers test BVNs locally, as `/kyc/bvn` does: the two modules built separate YouVerify configs and the upgrade one left `testIds` out, so per the commit a test number went to the real provider as a billed lookup. The BVN lookup and ownership steps on both ladders and `POST /wallets` refuse a phone that is not `+234` with `400 nigerian_phone_required`, before any provider call; per the commit a non-Nigerian number failed five times at Anchor and left the user waiting for a wallet. `payment.updated` and `activity.updated` now go to both parties for a send or request made outside a chat, with `conversation_id` and `message_id` null. The five socket payment ACKs carry the payment itself in `data`, no longer the REST envelope. Help search falls back to `en-US` (§5.17, closed).
+- **Status notices and appeals (#122).** `GET /statuses/notices` lists the last 50 decisions about the caller's own statuses (`status_removed`, `warning`, `posting_suspended`, `appeal_upheld`, `appeal_overturned`), each with a sentence in the caller's language. `POST /statuses/notices/read` marks the ids given, or all. `POST /statuses/notices/{id}/appeal` takes one appeal per removal (a unique index on the case) with an optional message of up to 1,000 characters, while the notice's `appealable_until` is ahead. **The 14-day window is set by `beevia-admin-api`** (`APPEAL_WINDOW_DAYS`) when it writes the notice; this API only compares the date. Compliance has a 72-hour target (`STATUS_APPEAL_HOURS`). Errors: `400 status_not_appealable`, `404 status_notice_not_found`, `409 status_appeal_window_closed`, `409 status_appeal_exists`.
+- **Compliance alerts (#122).** The existing 60-second status sweep now also claims, each once by a conditional update, urgent cases (`status.case_urgent`), cases past their target (`status.case_overdue`) and appeals past theirs (`status.appeal_overdue`), and sends them to the `admin:statuses` socket room through the shared Redis adapter, with a row in `admin_activity`. They are alerts only: nothing closes or escalates an unreviewed case.
+- **Evidence and reopening (#122).** The evidence clock now starts at `retention_starts_at` (the closing, or the appeal decision), and evidence is kept while an appeal is open or the removal can still be appealed. Each deletion is written to an append-only audit table. A new reporter on a case in review no longer sets it back to open; a closed case that reopens starts over.
+- **Still open on Status (§5.29).** No migration from 0056 to 0058 grants the `statuses` module to a role. **`Super Admin` nevertheless holds it, which corrects §5.29 and earlier editions:** `beevia-db-schema`'s `sync.yml` runs `pnpm db:migrate` and then `pnpm db:seed` after every release, and the seed grants every module to that role. No other role holds it and no Compliance role is seeded, so the two-person rules in `beevia-admin-api` #35 (a second admin approves an account suspension; someone other than the original reviewer decides an appeal) cannot be met until a second role is given the module. Whether the Sync runs succeeded in production is not visible. The daily limit still counts only statuses that exist. Open uploads are still not capped per user. The admin API still serves evidence media with the content type from the poster's sealed JSON, with no `nosniff` (`beevia-admin-api` `status-moderation.controller.ts`). Still no client and no PRD line.
+- **Account deletion in three steps (#123, #124).** `GET /users/me/deletion-check` returns `can_delete` and every blocker. `POST /users/me/deletion-code` runs the same check and texts a 6-digit code whose SMS says it deletes the account. `DELETE /users/me` takes `{ code, reason?, details? }`, checks again, verifies the code, closes every card at Anchor, purges the user's statuses, writes the `account_deletions` record and tombstones the account. Blockers: a nonzero wallet balance; per card a pending transfer, a balance the partner could not confirm (`503`), a nonzero balance, or money still settling; open sends or requests on either side; pending payouts; pending top-ups. **Open disputes, support threads and status appeals do not block.** A blocked request answers with the first blocker's error and all of them in `details.blockers`.
+- **`DELETE /users/me` lost its step-up token.** It was 🔐 and is now 🔑 plus the texted code. The code is 6 digits, lasts 5 minutes, allows 5 wrong tries and can be re-requested after 60 seconds, without limit (all `OTP_*` defaults). The PIN is no longer asked for, so the second factor is a text to the same phone that usually holds the session. The SMS wording ("to delete your account ... Don't share it") is the mitigation the commit names. With `OTP_ECHO` on, the code is also in the response as `dev_otp`.
+- **What is kept and what goes.** Kept: an AES-256-GCM blob under `ACCOUNT_RECORDS_KEY` holding name, phone, email, date of birth, gender, address, **BVN and NIN**, KYC results, partner ids and deposit account numbers, for 5 years, then cleared by a daily job together with the user's `verification_logs`, `kyc_checks` and `address_verifications`, which sit as they are until then. `reason` and the free-text `details` are stored in the clear and are not cleared by that job. Removed: the `users` row is scrubbed and the phone number freed for a new signup; sessions, devices, address book, blocks, notification preferences and conversation memberships are deleted. Wallets are closed, not deleted, and the ledger stays. Messages stay in their conversations. While `ACCOUNT_RECORDS_KEY` is unset, steps 2 and 3 answer `503 deletion_unavailable` and nothing changes.
+- **Partners.** Only the cards are closed at Anchor. The deposit account is not: a transfer to a deleted user's account number is still credited to the closed wallet and raises a critical Slack alert so a person refunds the sender. `user_vbas` rows (account number and account name) are not touched by the deletion transaction. The PRD's "deletion in progress" surface (§5, Flow 8) still does not exist.
+- **Client.** `beevia-mobile` `main` calls none of the five new routes, has no delete-account call at all, and handles none of the new error codes (`kyc_required`, the three limit codes, `account_restricted`, `account_suspended`, `recipient_cannot_receive`, `nigerian_phone_required`) or the `account.status` event. On the unmerged branch `feat-status-delete-account` (`144a79d`, 3 Dec 21:15 UTC) the app calls 17 of the 20 `/statuses` routes (not the three notice routes) and all three deletion routes; its deletion screens disagree with the server on two reason values, on the blocker shape and on the lost-answer check (`suggestions.md` §4.22, points 26 to 31). Read, not run.
+
+**Not changed in this range.** `PaymentService.activeNgn()` is still there (`payment.service.ts:555`, three call sites: send, transfer, request). The wrong-PIN lock is as §5.26 left it. There is still no HTTP rate limiter. Payments between two users who blocked each other are still allowed (§5.16). `isSubjectConsent: true` is still a constant sent to YouVerify. `KYC_RESET_ENABLED` is still guarded only by its default. `release.yml` is unchanged and still runs `pnpm db:migrate` and deploys on push to `main` without `needs: test`.
+
+**Open points.** They are in `suggestions.md` §4.22: the end of the NIN grace now freezes balances (point 1); the limit checks read and then act (2); deletion no longer asks for the PIN and its code can be guessed in parallel (6, 7); what deletion leaves in the clear (11); and the two-person moderation rules with one role holding `statuses` (15).
 
 ---
 
@@ -961,7 +994,7 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 | | GET | `/statements` | 🔑 | ✅ **New 2026-10-27.** Last 50 requests, newest first; the audit record, not the file |
 | | GET | `/help/categories` | 🔑 | ✅ **New 2026-10-28.** Published FAQ categories with `icon` name and published-question count; `en-US` fallback (§5.17) |
 | | GET | `/help/categories/{slug}` | 🔑 | ✅ **New 2026-10-28.** One category's question titles |
-| | GET | `/help/search` | 🔑 | 🟡 **New 2026-10-28.** `websearch_to_tsquery`, retried with OR'd terms on a miss. **Caller's language only, no fallback** (§5.17) |
+| | GET | `/help/search` | 🔑 | ✅ **New 2026-10-28.** `websearch_to_tsquery`, retried with OR'd terms on a miss. **Since 2026-12-01** it searches the caller's language and `en-US` together, one hit per answer (§5.30) |
 | | GET | `/help/articles/{slug}` | 🔑 | ✅ **New 2026-10-28.** Markdown body plus the caller's own vote |
 | | POST | `/help/articles/{slug}/feedback` | 🔑 | ✅ **New 2026-10-28.** `{helpful}`; one changeable vote per user |
 | | POST | `/disputes` | 🔑 | 🟡 **Rebuilt 2026-11-03.** Receipt reference + reason enum + optional details and up to 5 uploaded screenshot URLs; server-built snapshot; the assistant takes a turn before the response; `409 dispute_already_open`. **Not card spending** (§5.19) |
@@ -976,7 +1009,7 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 | | POST | `/webhooks/anchor` | 🔓 | ✅ HMAC over raw body; deduped. **Processed no real delivery until 2026-09-03** — envelope mismatch, see §5.6. Now also syncs card lifecycle events |
 | | POST | `/webhooks/livekit` | 🔓 | ✅ JWT in `Authorization` |
 
-### 6.8a Statuses (17) — new 2026-11-23, not in the PRD
+### 6.8a Statuses (20) — new 2026-11-23, not in the PRD
 
 | | Method | Path | Auth | Status |
 |---|---|---|---|---|
@@ -992,13 +1025,16 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 | | POST | `/statuses/mutes` | 🔑 | ✅ Idempotent; the muted person is never told |
 | | DELETE | `/statuses/mutes/{userId}` | 🔑 | ✅ Idempotent |
 | | GET | `/statuses/reports` | 🔑 | ✅ The caller's last 50 reports, with the outcome in their language |
+| | GET | `/statuses/notices` | 🔑 | ✅ **New 2026-12-02.** The last 50 decisions about the caller's own statuses: removal, warning, posting suspension, appeal decision. A removal carries `can_appeal` and `appealable_until` |
+| | POST | `/statuses/notices/read` | 🔑 | ✅ **New 2026-12-02.** The ids given, or all; returns `{ marked }`; a bare POST is accepted |
+| | POST | `/statuses/notices/{id}/appeal` | 🔑 | 🟡 **New 2026-12-02.** `201`. One appeal per removal, inside the window the admin API set (14 days), optional message; Compliance has a 72-hour target. Deciding it needs the `statuses` permission, which only `Super Admin` holds, through the seed (§5.30), and someone other than the original reviewer |
 | | GET | `/statuses/{id}` | 🔑 + device | ✅ Poster or recipient; everything else is the same `404` |
 | | DELETE | `/statuses/{id}` | 🔑 | ✅ File, keys and audience go at once. **A report's evidence copy stays** |
 | | GET | `/statuses/{id}/viewers` | 🔑 | ✅ Poster only; settings applied at read time |
 | | POST | `/statuses/{id}/view` | 🔑 | ✅ Private seen mark; a receipt only while both share views |
-| | POST | `/statuses/{id}/report` | 🔑 | 🟡 Reason, note, **the status key**. Third reporter hides the status. **Only a live status can be reported; no role can review yet** (`suggestions.md` §4.21) |
+| | POST | `/statuses/{id}/report` | 🔑 | 🟡 Reason, note, **the status key**. Third reporter hides the status. **Only a live status can be reported.** Review needs `statuses`, held by `Super Admin` only (`suggestions.md` §4.22) |
 
-"🔑 + device" means `X-Device-Id` is required, as on the chat routes (§5.12). The server pushes `status.posted`, `status.removed` (`deleted`, `expired`, `hidden`), `status.viewed` and, from the admin API, `status.report_reviewed`. There are no push notifications for Status.
+"🔑 + device" means `X-Device-Id` is required, as on the chat routes (§5.12). The server pushes `status.posted`, `status.removed` (`deleted`, `expired`, `hidden`), `status.viewed` and, from the admin API, `status.report_reviewed` and (since 2026-12-02) `status.notice`. There are no push notifications for Status.
 
 ### 6.9 WebSocket surface
 
@@ -1019,6 +1055,8 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 | Payments: send (escrow), request, accept, decline, cancel | ✅ | ✅ — send since 2026-09-25, armed per socket via `payment.step_up` |
 | Payments: pay a request, direct transfer | ✅ | — |
 | Wallets, KYC | ✅ | — |
+
+**Changes on 2026-12-01 (`beevia-api` #120, §5.30).** No command was added; the count stays 47. The ACKs of `payment.send`, `payment.request`, `payment.accept`, `payment.decline` and `payment.cancel` are now `{ ok, request_id, data: <payment> }`; before, `data` held the whole REST envelope and the payment sat at `data.data`, which per the commit the app parsed as an empty payment. `payment.updated` and `activity.updated` are emitted for payments made outside a chat as well, with `conversation_id` and `message_id` null. The handshake now refuses a suspended, deactivated or deleted account (`auth_error` with `account_suspended` / `account_deactivated` / `account_deleted`), and a new server event `account.status` `{ status }` is sent before the sockets of an account are closed, by this API when a user deletes their own account and by `beevia-admin-api` when an admin action ends access. The same tier-limit and account-status errors as the REST routes come back on the payment commands, since both call `PaymentService`. Since 2 Dec the API also emits `status.case_urgent`, `status.case_overdue`, `status.appeal_overdue` and `status.appeal_received` to the admin room `admin:statuses`; those go to `beevia-admin-api` clients, not to the app.
 
 Typing and presence being WS-only is correct — they are ephemeral. `sync.bootstrap` having no REST equivalent is a genuine hole: a client that cannot open a socket has no single call to establish initial state.
 
@@ -1161,7 +1199,7 @@ Ordered by unblocked value per unit of work, not by PRD section order.
 `GET /payments`, `GET /payments/{id}`, ~~`GET /kyc/status`~~ (shipped 2026-11-06, local ladder), `GET /kyc/requirements`, `GET /wallets/{walletId}`, `GET /wallets/transactions/{transactionId}`, `GET /wallets/withdrawals/{reference}`, `GET /auth/sessions` + revocation, `GET /health`.
 
 **Phase B — pre-confirmation safety.** Removes the "submit and read the error" pattern from money flows.
-`POST /payments/send/preview`, `GET /wallets/banks`, `POST /wallets/resolve-account`, ~~`GET /wallets/limits`~~ (shipped 2026-11-06, not enforced), `GET /status`.
+`POST /payments/send/preview`, `GET /wallets/banks`, `POST /wallets/resolve-account`, ~~`GET /wallets/limits`~~ (shipped 2026-11-06; enforced since 2026-12-01), `GET /status`.
 
 **Phase C — multi-currency.** The largest piece; needs a second rail, an FX provider, and ledger columns for applied conversions.
 `/fx/*`, request/response extensions on send / request / pay, `POST /kyc/international/start`, `POST /payments/request/preview`.
