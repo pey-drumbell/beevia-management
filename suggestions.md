@@ -454,6 +454,17 @@ Not built: dispute messaging (`BVA-I344`, `I343`'s thread), the open-dispute cou
 
 **Correction to §4.10.1, §4.11.1, §4.12.1 and §4.21.1.** Those points said no role holds `help_center`, `disputes` or `statuses`, and that the seed which grants them is run by no workflow. The second half is wrong, and has been since the points were written. `beevia-db-schema/.github/workflows/sync.yml` runs `pnpm db:migrate` and then `pnpm db:seed` after every successful Release (the step is named "Migrate and seed", and has been there since `2470ec5` on 2 Aug). `src/seed/index.ts` calls `seedSuperAdminRole`, which upserts a full row for every value of `adminModuleEnum` on each run. So `Super Admin` should have held each module from the release that introduced it. The earlier reading looked at the migrations and at `beevia-api`'s `release.yml`, and not at the schema repo's second workflow. What remains true: no migration grants these modules, `PermissionGuard` has no bypass, **no role other than `Super Admin` holds them, and no Support or Compliance role is seeded.** Whether the Sync runs succeeded, and what production's `admin_role_permissions` table holds, is not visible from here.
 
+**Update 2026-12-07 to point 1: the date has passed.** No commit reached any repository between 3 Dec 21:15 UTC and this reading, so the code that ran into the date is the code described below. Read again from `origin/main`, the effect is wider than point 1 says:
+
+- **Nobody can pay a lapsed user.** Tier 0 has a maximum balance of zero (`NO_TIER`), so `assertRecipientCanReceive` refuses every send, transfer and paid request addressed to them with `recipient_cannot_receive`.
+- **Bank deposits still arrive.** They are credited whatever the balance (`anchor-webhook.service.ts` → `flagIfOverMaxBalance`), so money can go in and cannot come out.
+- **The account cannot be deleted while it holds money** (`nonzero_balance`).
+- **The admin API has no way to extend or lift it,** for a user whose NIN lookup fails.
+- **It repeats.** An account opened without a NIN since #104 (9 Nov, 09:47 UTC) gets its own 30 days, so the earliest of those lapse from 9 Dec.
+- **The app does say something.** `beevia-mobile` `main` shows `NinBanner` on Home and Wallet with the deadline, and after it "Your limits are paused. Add your NIN to send money again." The HTTP screens show the server's sentence. The chat actions do not (§5.18). The 4 Dec reading that a refused user sees a generic failure was wrong.
+
+Whether production's `kyc_grace_until` values were changed by hand, and how many accounts are affected, cannot be seen from here.
+
 **Money (#120, #121)**
 
 1. **The end of the NIN grace now freezes money, and the date is about 6 Dec.** The tier limits are enforced since 1 Dec (`MoneyPolicyService`, called from sends, transfers, paid requests, bank withdrawals, card fundings and top-ups). `effectiveTier` puts a BVN-only user at Tier 0 once `kyc_grace_until` has passed, and Tier 0 answers `403 kyc_required`. Migration 0051 set that date to 30 days after it ran for every existing banking user; v0.0.51 was released on 6 Nov at 12:13 UTC. From then, a user who has not added a NIN cannot send, pay a request, fund a card, **or withdraw their own balance to their bank** (`payout.service.ts` → `assertCanPay`), and cannot accept money, request it or top up. §4.15.5 asked for this decision before enforcement was written; it was not recorded anywhere this workspace can read. Decide whether a bank withdrawal should stay open at Tier 0, and tell the affected users before the date. `beevia-mobile` `main` has the NIN screen (since #58) and no handling of `kyc_required` by name.
@@ -964,6 +975,12 @@ The server's differences are deliberate and listed in its commit. They now need 
 - **"Load more" raises `limit`, which stops at 200**, so older history cannot be reached.
 - **Nothing pushed calls `/cards/{cardId}/limits`.** `BVA-I386` shows REVIEW/QA because its parent moved. #94 landed an hour after this commit, so this is unsurprising.
 
+### 5.18 A refused payment in chat shows the server's error code, not its sentence (2026-12-07)
+
+`beevia-mobile` `lib/features/wallet/services/payment_events.dart:42` builds the socket result as `error: map['error'] ?? map['message']`. The server's `ackError` always sends both: `error` is a code and `message` is the translated sentence (`socket.types.ts`; the gateway comment reads "Apps show `message` as is"). So the app takes the code. `chat_send_money_flow.dart`, `chat_details.dart` and `request_money_screen.dart` put that value on screen, and `localizeUiText` passes unknown text through. A user who sends, requests or accepts money and is refused reads `kyc_required`, `recipient_cannot_receive`, `max_balance_exceeded`, `daily_outflow_limit_exceeded` or `insufficient_funds`. The HTTP screens (withdrawal, card, paying a request) read `message` and are fine.
+
+The line is the same on `main` and on both feature branches. The test beside it covers only an acknowledgement with no `error` field, which the server never sends. Fix: prefer `message` and fall back to `error`; no payment screen compares the value. Add a test with both fields. Read from the code on both sides; not run.
+
 ## 8. Suggested order
 
 1. ~~**§7.6** — delete or rebase the eight `beevia-admin-api` branches that still carry the payload.~~ **Done 2026-09-09**: seven deleted, one merged, and a full-ref sweep across all five repos finds the payload nowhere. What is left of §7 is items 2 and 3 below, which are the two nobody outside the team can verify.
@@ -1004,3 +1021,4 @@ The server's differences are deliberate and listed in its commit. They now need 
 16. **§6** — the product gaps, sequenced in `api-rfc.md` §8.
 17. **§4.21** — before any client ships Status: ~~grant `statuses` to a role~~ (corrected 2026-12-04: Super Admin holds it; what is missing is a second role, §4.22.15) and name who reviews (point 1), sweep or auto-close unreviewed cases (2), fix the content type on the evidence route (7), cap open uploads (8) and count the daily limit from something deletion does not lower (9). Added 2026-11-23. The other points are product decisions and can be taken in one sitting.
 18. **§4.22** — before 6 Dec: decide what the end of the NIN grace does to a balance, and whether a bank withdrawal stays open at Tier 0 (point 1). Then, before the delete-account screens merge: put the PIN back on `DELETE /users/me` (6), make the code check atomic and keep it out of `OTP_ECHO` (7, 8), and review what deletion leaves in the clear (11). Seed a Compliance role so the two-person rules can work (15). Added 2026-12-04.
+19. **§5.18 and the §4.22 update** — the NIN date has passed: find out how many accounts are at Tier 0 with a balance, decide whether withdrawal stays open, and make chat show the server's sentence (one line). Added 2026-12-07.
