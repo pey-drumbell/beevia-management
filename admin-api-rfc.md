@@ -164,6 +164,8 @@ Two further changes from the same 6 August batch were equally undocumented: `GET
 
 This is the best-designed part of the service. Masking by default, treating a *reveal* as an auditable event in its own right ("looking at someone's BVN is itself an event"), and escalating the permission with the destructiveness of the action are all correct instincts, applied consistently.
 
+**Gap (2026-12-08): the NIN and its grace period are invisible here.** `beevia-api` now decides who may move money from `nin_verified_at` and `kyc_grace_until` (`api-rfc.md` §5.30). This service reads neither. The five checks above do not include the NIN, and `kyc_level` in the verification view is not the tier the consumer API applies. A frozen account can therefore read as verified, and no route lists who has lapsed or is about to. See `suggestions.md` §4.22.
+
 ### 3.6 Case Notes (2) — spec Module 3
 
 | Method | Path | Permission | Notes |
