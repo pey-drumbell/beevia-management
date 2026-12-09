@@ -147,6 +147,9 @@ tags:
     description: The chat_only → chat_banking upgrade ladder. Parallel to KYC, for users who did not choose banking at signup.
   - name: Users
     description: Profile, handle, settings, blocks, privacy controls.
+  - name: Delete account (web)
+    description: |
+      The public delete-account web page (Google Play's account-deletion requirement): four unauthenticated-by-session routes under `/account-deletion`. The phone's texted code buys a 15-minute `deletion_token` that works on these routes only; a banking account also confirms with its PIN. The deletion itself is the app's (`DELETE /users/me`), recorded with source `web`.
   - name: Contacts
     description: Address-book sync and discovery.
   - name: Devices & Keys
@@ -1302,6 +1305,232 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '503':
           description: '`deletion_unavailable` (`ACCOUNT_RECORDS_KEY` is not set on this server) or `card_balance_check_failed` (the card partner did not answer).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /account-deletion/start:
+    post:
+      tags: [Delete account (web)]
+      operationId: startWebDeletion
+      summary: Web delete account, step 1/4 — text me a code
+      description: |
+        "Sign in to continue". Public. Texts a 6-digit `account_deletion` code
+        to the account's phone and returns the number masked for the next
+        screen. Call again to resend: within `OTP_RESEND_COOLDOWN_SECONDS`
+        (default 60) of an unused code it is `otp_cooldown`.
+
+        Not found: an unknown or deleted number is 404 `account_not_found`
+        ("We couldn't find an account with this number."). A `suspended`,
+        `deactivated` or `restricted` account is 403 `account_<status>`
+        ("Contact support"). Limits, per hour: 5 codes per number and 10 per
+        caller address, then 429 `too_many_requests`. The limits fail open when
+        Redis is down: the code's own cooldown and attempt limits still hold.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebDeletionStartRequest' }
+      responses:
+        '200':
+          description: Code sent.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DeletionCodeSent' }
+        '400':
+          description: 'Validation failure, or `otp_cooldown`: asked again too soon.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '403':
+          description: '`account_suspended`, `account_deactivated` or `account_restricted`: the page sends the person to support.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: '`account_not_found`: no account, or a deleted one, has this number.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429':
+          description: '`too_many_requests`: more than 5 codes an hour for this number or 10 from this address.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: '`deletion_unavailable`: `ACCOUNT_RECORDS_KEY` is not set on this server, so no flow is started that could not finish.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /account-deletion/verify:
+    post:
+      tags: [Delete account (web)]
+      operationId: verifyWebDeletion
+      summary: Web delete account, step 2/4 — check the code
+      description: |
+        "Verify your number". Public. The same `phone` (and `countryCode`) as
+        step 1 plus the `code`. The right code is consumed and buys a
+        `deletion_token`: a JWT of its own type (`web_deletion`, 15 minutes by
+        default, `JWT_WEB_DELETION_TTL`), not an app session. It is accepted by
+        steps 3 and 4 only. `account_type` is `chat_banking` once the user's
+        path is `chat_banking`, otherwise `chat_only`; `requires_pin` is true
+        for a banking account, which confirms with its PIN at step 4.
+
+        Limit: 30 an hour per caller address, then 429 `too_many_requests`
+        (fails open when Redis is down).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebDeletionVerifyRequest' }
+      responses:
+        '200':
+          description: Code accepted.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/WebDeletionVerified' }
+        '400':
+          description: 'Validation failure, or the code is wrong (`otp_invalid`, with `details.attempts_remaining`; also when no code was requested), expired (`otp_expired`) or out of tries (`otp_too_many_attempts`): send a new code.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '403':
+          description: '`account_suspended`, `account_deactivated` or `account_restricted`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '404':
+          description: '`account_not_found`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429':
+          description: '`too_many_requests`: more than 30 an hour from this address.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /account-deletion/account:
+    get:
+      tags: [Delete account (web)]
+      operationId: getWebDeletionAccount
+      summary: Web delete account, step 3/4 — the account and what is in the way
+      description: |
+        "Your account", shown for every account straight after sign-in.
+        Authenticated by the `deletion_token` from step 2 as
+        `Authorization: Bearer <token>`; an app access token is not accepted.
+        An expired, used-up or foreign token, or one whose account is no longer
+        `active`, is 401 `deletion_token_invalid` (start again).
+
+        Returns the name (the legal name for a banking account, otherwise the
+        display name), the masked phone, `member_since`, `account_type`,
+        `requires_pin`, every wallet's `currency` and `balance`, every card
+        (`last4`, `status`, `currency`, `balance`), `pending_transactions` (a
+        count of money still moving: `open_payment_exists`, `payout_pending`,
+        `topup_pending`, `card_transfer_pending` and `card_funds_settling`
+        blockers), `can_delete` and `blockers`, the same
+        `DeletionBlocker` codes as `GET /users/me/deletion-check`. While
+        `can_delete` is false the page disables Continue and sends the person
+        to the app to withdraw. Card balances are read live from the card
+        partner. Read-only.
+      security:
+        - deletionToken: []
+      responses:
+        '200':
+          description: The account summary. `message` differs for allowed and blocked.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/WebDeletionAccount' }
+        '401':
+          description: '`deletion_token_invalid`: missing, malformed, expired, wrong type, or the account is no longer `active`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /account-deletion/confirm:
+    post:
+      tags: [Delete account (web)]
+      operationId: confirmWebDeletion
+      summary: Web delete account, step 4/4 — delete it
+      description: |
+        "Confirm deletion". Irreversible. Authenticated by the
+        `deletion_token` as `Authorization: Bearer <token>`. The deletion is
+        the app's (see `DELETE /users/me` for what is kept and what is
+        removed), recorded in `account_deletions` with source `web`, and
+        every device is signed out.
+
+        In order: the blockers are checked again (each answers with its error
+        and every blocker in `details.blockers`, as in the app); then, for a
+        `chat_banking` account only, the `pin` under the app's wrong-PIN lock,
+        so a blocked account spends no attempt; then every card is closed, the
+        identity details are kept encrypted for 5 years, the profile is
+        scrubbed and the wallets are closed. A chat-only account sends no
+        `pin`, and one it sends is ignored. The PIN counts toward the same
+        lock as the app's (`PIN_MAX_ATTEMPTS`, `PIN_LOCK_MINUTES`); "Forgot
+        PIN?" is reset in the app. There is no date-of-birth step: the
+        `POST /account-deletion/verify-dob` of the first version was removed on
+        9 Dec.
+      security:
+        - deletionToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebDeletionConfirmRequest' }
+      responses:
+        '200':
+          description: Account deleted.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          deleted: { type: boolean, const: true }
+        '400':
+          description: 'Validation failure (unknown keys are refused), `pin_required` (a banking account sent no `pin`) or `pin_invalid` (with `details.attempts_remaining`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '401':
+          description: '`deletion_token_invalid`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '403':
+          description: '`pin_locked`, with `details.locked_until`: too many wrong PINs, here or in the app.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '409':
+          description: "Something blocks the deletion: `error` is the first blocker's code and `details.blockers` lists them all (see `DELETE /users/me`). Also `already_deleted` and `deletion_conflict`."
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: '`deletion_unavailable`, `card_balance_check_failed` or `card_close_failed`, as for `DELETE /users/me`.'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
@@ -5741,6 +5970,23 @@ paths:
 
 components:
 
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'App access token, `Authorization: Bearer <jwt>`. Required by `JwtAuthGuard` except on `@Public()` routes.'
+    stepUpToken:
+      type: apiKey
+      in: header
+      name: X-Step-Up-Token
+      description: 'Minted by `POST /auth/step-up` (PIN required); demanded by `StepUpGuard` on money-moving and irreversible actions.'
+    deletionToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'Delete-account web page token (`type: web_deletion`), from `POST /account-deletion/verify`. Lasts 15 minutes and works on `GET /account-deletion/account` and `POST /account-deletion/confirm` only.'
+
   parameters:
     SupportThreadId:
       name: id
@@ -7746,6 +7992,71 @@ components:
           type: string
           description: Only present when `OTP_ECHO` is enabled in non-production environments.
           example: '050518'
+
+    WebDeletionStartRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { type: string, description: 'E.164, or a local number with `countryCode`.', example: '08120006789' }
+        countryCode: { type: string, pattern: '^[A-Za-z]{2}$', description: 'Region for a local number; upper-cased.', example: NG }
+
+    WebDeletionVerifyRequest:
+      type: object
+      required: [phone, code]
+      properties:
+        phone: { type: string, description: 'E.164, or a local number with `countryCode`.', example: '08120006789' }
+        countryCode: { type: string, pattern: '^[A-Za-z]{2}$', description: 'Region for a local number; upper-cased.', example: NG }
+        code: { type: string, pattern: '^\d{6}$', description: 'The code texted by step 1.', example: '050518' }
+
+    WebDeletionVerified:
+      type: object
+      properties:
+        deletion_token: { type: string, description: 'JWT of type `web_deletion`. Send as `Authorization: Bearer` on steps 3 and 4. Lasts `JWT_WEB_DELETION_TTL` (default 15m).' }
+        expires_at: { type: string, format: date-time }
+        account_type: { type: string, enum: [chat_only, chat_banking] }
+        requires_pin: { type: boolean, description: 'True for `chat_banking`; step 4 then needs the account PIN.' }
+
+    WebDeletionAccount:
+      type: object
+      properties:
+        name: { type: [string, 'null'], description: 'Legal name for a banking account, otherwise the display name, then the legal name.' }
+        phone: { type: string, description: 'The account phone, masked.', example: '+234 812 *** 6789' }
+        member_since: { type: string, format: date-time }
+        account_type: { type: string, enum: [chat_only, chat_banking] }
+        requires_pin: { type: boolean }
+        wallets:
+          type: array
+          items:
+            type: object
+            properties:
+              currency: { type: string, example: NGN }
+              balance: { type: string, description: 'Major units, two decimals.', example: '0.00' }
+        cards:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              last4: { type: [string, 'null'], example: '4242' }
+              status: { type: string }
+              currency: { type: string, example: USD }
+              balance: { type: string, example: '0.00' }
+        pending_transactions: { type: integer, minimum: 0, description: 'Money still moving (blockers of the pending kinds).' }
+        can_delete: { type: boolean, description: True when `blockers` is empty. }
+        blockers:
+          type: array
+          items: { $ref: '#/components/schemas/DeletionBlocker' }
+
+    WebDeletionConfirmRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        pin: { type: string, pattern: '^\d{4}$', description: 'The account PIN. Required for a `chat_banking` account (400 `pin_required`); ignored for chat-only.', example: '4826' }
+        reason:
+          type: string
+          enum: [no_longer_using, using_another_app, too_many_notifications, payment_problem, privacy_concerns, other]
+          description: The answer picked on "Before you go". Leave out when the user skips.
+        details: { type: string, maxLength: 1000, description: '"Tell us more", if the user wrote anything. Trimmed.' }
 
     InitiateContactChangeRequest:
       description: Discriminated on `channel` — `phone` requires E.164, `email` requires an email address.

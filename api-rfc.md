@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Draft — for review · **updated 2026-08-05** |
 | **Scope** | The complete HTTP surface of `beevia-api` (the consumer API): what exists today, and what the PRD requires that does not exist yet |
-| **Companion artifacts** | [`openapi.yaml`](./openapi.yaml) — implemented, **188 operations** · [`openapi.proposed.yaml`](./openapi.proposed.yaml) — designed but unbuilt, **32 operations** (29 net-new + 3 live-endpoint modifications) · [`suggestions.md`](./suggestions.md) · [`Beevia_PRD.md`](./Beevia_PRD.md) |
+| **Companion artifacts** | [`openapi.yaml`](./openapi.yaml) — implemented, **192 operations** · [`openapi.proposed.yaml`](./openapi.proposed.yaml) — designed but unbuilt, **32 operations** (29 net-new + 3 live-endpoint modifications) · [`suggestions.md`](./suggestions.md) · [`Beevia_PRD.md`](./Beevia_PRD.md) |
 | **Sibling RFC** | [`admin-api-rfc.md`](./admin-api-rfc.md) — the `beevia-admin-api` back-office service |
 | **Sources** | `beevia-api/src/**/*.controller.ts`, `beevia-api/src/**/dto/*.ts`, `beevia-db-schema/src/schema/*`, `beevia-api/postman/Beevia.postman_collection.json`, `Beevia_PRD.pdf` |
 | **Base path** | `/api/v1` (global prefix set in `src/main.ts`; `/i/:code` is explicitly excluded) |
@@ -156,6 +156,7 @@ Consumer API only. The admin service is inventoried in [`admin-api-rfc.md`](./ad
 | KYC | **8** | **2** | Local ladder only. **+1 (2026-11-10, §5.24):** `DELETE /kyc/nin`, a test-only reset that is a `404` unless `KYC_RESET_ENABLED` is on. **+2, −1 (2026-11-06, §5.22):** `POST /kyc/nin` and `GET /kyc/status` shipped, and the Entrust document check (`POST /kyc/id/start`) was removed. `GET /kyc/status` left the proposed file; the international tier is still unbuilt |
 | **Upgrade** | **6** | 0 | **New.** Parallel KYC ladder for chat_only → chat_banking. `POST /upgrade/nin` was added 2026-11-06 and **removed 2026-11-09** (§5.23): the NIN is no longer part of the upgrade |
 | Users | **16** | 7 | +2 contact-change. **+2 (2026-12-03, §5.30):** `GET /users/me/deletion-check` and `POST /users/me/deletion-code`; `DELETE /users/me` now takes a texted code instead of a step-up token. No consent, limits, deletion-status or export surface |
+| **Delete account (web)** | **4** | 0 | **New 2026-12-09, §5.31.** The public delete-account page Google Play asks for: `POST /account-deletion/start`, `POST /account-deletion/verify`, `GET /account-deletion/account` and `POST /account-deletion/confirm`. A texted code buys a 15-minute token for these routes only; a banking account confirms with its PIN. Not a PRD line item |
 | Contacts | 2 | **1** | **No longer complete.** `POST /contacts/sync` now accepts 25,000 entries but resolves only the first 500 inline, queueing the rest with **no completion signal** — proposed `GET /contacts/sync/status` |
 | Devices & Keys | 6 | 0 | Complete |
 | Invites | 3 | 0 | Complete (no dispatch, by design) |
@@ -178,7 +179,7 @@ Consumer API only. The admin service is inventoried in [`admin-api-rfc.md`](./ad
 | **Support** | **5** | 0 | **New 2026-11-03.** Chat with Support, availability, and the thread both chats and disputes run on. An AI assistant answers first. Shipped in place of the proposed `/support/tickets` (§5.19) |
 | Webhooks | **3** | 1 | **+1:** `POST /webhooks/paystack` for card top-ups. **−1 (2026-11-06):** `POST /kyc/entrust/webhook` removed with the Entrust check. Card issuer callback still missing |
 | **Statuses** | **20** | 0 | **New 2026-11-23, not in the PRD.** 24-hour posts to the people the poster has written to: resumable uploads, posting with one sealed key per viewer device, feed, viewer list and Seen by, mutes, and reports that hand over the status key (§5.29, §6.8a). **+3 (2026-12-02, §5.30):** the poster's notices, marking them read, and one appeal per removal. No client calls it yet |
-| **Total** | **188** | **29** | +3 live-endpoint modifications = 32 operations in the proposed file |
+| **Total** | **192** | **29** | +3 live-endpoint modifications = 32 operations in the proposed file |
 
 ---
 
@@ -847,6 +848,17 @@ Parallel ladder for `chat_only` users adopting banking. See §5.1 for why this s
 | | GET | `/users/by-username/{username}` | 🔑 | ✅ |
 | | GET | `/users/{id}` | 🔑 | ✅ Now a **contact profile** — relationship-scoped `phone`, shared counts (§5.3). Declared last so static routes win |
 
+### 6.4a Delete account (web) (4) — new 2026-12-09
+
+Public routes, no app session. `🪪` marks the `deletion_token` (a bearer JWT of type `web_deletion`, 15 minutes) that steps 3 and 4 need; an app access token is refused with `401 deletion_token_invalid`.
+
+| | Method | Path | Auth | Status |
+|---|---|---|---|---|
+| | POST | `/account-deletion/start` | public | ✅ **New 2026-12-09.** Step 1/4: texts a 6-digit `account_deletion` code; returns the phone masked. 404 `account_not_found`, 403 `account_<status>` for a suspended, deactivated or restricted account; 5 codes an hour per number and 10 per address (`429 too_many_requests`, fails open without Redis) |
+| | POST | `/account-deletion/verify` | public | ✅ **New.** Step 2/4: the code buys `deletion_token`, `expires_at`, `account_type` (`chat_only` or `chat_banking`) and `requires_pin`. 30 an hour per address |
+| | GET | `/account-deletion/account` | 🪪 | ✅ **New.** Step 3/4: name, masked phone, wallets, cards, `pending_transactions`, `can_delete` and `blockers` (the app's codes). Card balances read live |
+| | POST | `/account-deletion/confirm` | 🪪 | ✅ **New.** Step 4/4: `{ pin?, reason?, details? }`, strict. A banking account needs `pin` (`400 pin_required`), checked under the app's wrong-PIN lock after the money checks. Same deletion as `DELETE /users/me`, recorded with source `web` |
+
 ### 6.5 Contacts · Devices & Keys · Invites · Currencies
 
 | | Method | Path | Auth | Status |
@@ -943,6 +955,17 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 **Open points.** They are in `suggestions.md` §4.22: the end of the NIN grace now freezes balances (point 1); the limit checks read and then act (2); deletion no longer asks for the PIN and its code can be guessed in parallel (6, 7); what deletion leaves in the clear (11); and the two-person moderation rules with one role holding `statuses` (15).
 
 ---
+
+### 5.31 A public delete-account web page, with the PIN back for banking accounts (2026-12-09)
+
+**What shipped.** `beevia-api` #126 (9 Dec, 13:34 UTC) and #127 (9 Dec, 14:51 UTC), and `beevia-db-schema` #42 (v0.0.61, 9 Dec, 12:32 UTC; adds `source` to `account_deletions`, `app` or `web`). **Consumer operations go from 188 to 192**: four new routes under `/account-deletion`. None was a proposed operation, so `openapi.proposed.yaml` is unchanged. Everything below was read from the code on `origin/main`; nothing was run.
+
+- **Why.** The commit names Google Play's rule that people can delete an account without installing the app. The routes serve the web designs one screen at a time (§6.4a). They are `@Public()`; the identity is the phone number and a texted code.
+- **Flow.** `start` texts the code, `verify` consumes it and signs a token of its own type (`web_deletion`, `JWT_WEB_DELETION_TTL`, 15 minutes), `account` shows the summary and blockers, `confirm` deletes. `TokenService.verifyWebDeletion` refuses any other token type, and the service refuses a token whose account is no longer `active`. The deletion is `AccountDeletionService`'s with the same blockers, card closing and kept record as `DELETE /users/me` (§5.30), recorded with `source: web`. The app's endpoints are unchanged.
+- **The PIN is asked on the web path, and only there.** #126 first confirmed a banking account with its date of birth and a Redis lock; #127 replaced that with the account PIN, through `AuthService.verifyPin`, so it shares the app's wrong-PIN lock (§5.26) and runs after the money checks, so a blocked account spends no attempt. `POST /account-deletion/verify-dob` and the date-of-birth settings were removed within the same day and never reached this workspace's spec. A chat-only account sends no PIN. **`DELETE /users/me` in the app still asks for the code only** (§5.30; `suggestions.md` §4.22.6), so the web path now asks for more than the app path does.
+- **Limits.** Per hour: 5 codes per phone and 10 per address on `start`, 30 per address on `verify`. They fail open if Redis errors, with a log line. Express now trusts loopback (`trust proxy`), so `req.ip` is the caller's address behind the local nginx; the address-based limits depend on that being the only proxy.
+- **Not changed.** There is still no general HTTP rate limiter (§5.30). The code is still the shared `OtpService`, so the parallel-guess shape in `suggestions.md` §4.22.7 applies to the web path too. `OTP_ECHO` echoes `dev_otp` from `start`. The page's origin must be added to `CORS_ORIGIN`; whether it has been is not visible from the code.
+- **Client.** None. The page is a separate web front end that is not in any of the five repositories, and `beevia-mobile` `main` still calls no deletion route.
 
 ### 6.8 Chat, Calls, Attachments, Translate, Notifications, Activity, Statements, Help & Support, Disputes, Webhooks
 
