@@ -34,7 +34,7 @@
       <span class="topbar__wordmark">Beevia</span>
     </div>
     <nav class="topbar__nav label" aria-label="Report">
-      <a href="2026-12-09.html">Latest frame</a>
+      <a href="2026-12-10.html">Latest frame</a>
     </nav>
 </div>
 
@@ -43,9 +43,9 @@
     <div class="field__rail field__rail--l">
       <dl>
         <dt>Frames held</dt>
-        <dd>78</dd>
+        <dd>79</dd>
         <dt>Latest</dt>
-        <dd>2026-12-09 · web delete-account page shipped (192 / 93, drift closed); the NIN freeze's second wave began; no board moved</dd>
+        <dd>2026-12-10 · the dashboard now deploys to production on push; no board moved (29 days); the NIN freeze is still undecided</dd>
       </dl>
     </div>
 
@@ -55,7 +55,7 @@
       </div>
       <div class="field__meta num">
         <span>Beevia project status</span>
-        <span>2026-08-05 &rarr; 2026-12-09</span>
+        <span>2026-08-05 &rarr; 2026-12-10</span>
         <span>Newest first</span>
       </div>
     </div>
@@ -75,7 +75,7 @@
   <div class="mvp__head">
     <span class="mvp__label label">MVP readiness &mdash; estimate</span>
     <span class="mvp__pct num">&asymp;69%</span>
-    <span class="mvp__meta num">target 2026-09-01 &middot; provisional &middot; 99 days past</span>
+    <span class="mvp__meta num">target 2026-09-01 &middot; provisional &middot; 100 days past</span>
   </div>
   <div class="mvp__bar" role="img" aria-label="Weighted capability bar: roughly 69 percent built, unchanged at 68.52. E2EE messaging 0.90; voice and video calling 0.92; message translation 0.60; local KYC 0.95; multi-currency wallets 0.85; send-request-receive 0.92; virtual cards 0.88; admin oversight 0.97. International KYC, cross-currency FX and consent management remain at zero. Scores measure built code, not acceptance.">
     <span class="mvp__seg" style="flex:15" title="E2EE messaging — 0.90"><i style="width:90%"></i></span>
@@ -90,10 +90,27 @@
     <span class="mvp__seg" style="flex:4" title="Consent management — 0"></span>
     <span class="mvp__seg" style="flex:6" title="Admin oversight — 0.97"><i style="width:97%"></i></span>
   </div>
-  <p class="mvp__read"><strong>68.52, unchanged.</strong> The one merge today, a public delete-account web page, is a store requirement that no capability line covers, so no score moves. The admin console still cannot show NIN status; that gap is recorded and not rescored. International KYC, cross-currency FX and consent management are still empty. Segment width = weight &middot; fill = build evidence, <em>not</em> board status. From the latest frame, 9 Dec 2026 &mdash; <a href="2026-12-09.html#mvp-method">method and capability table</a>.</p>
+  <p class="mvp__read"><strong>68.52, unchanged.</strong> The one merge today is a deploy workflow for the dashboard, which no capability line covers, so no score moves. The admin console still cannot show NIN status; that gap is recorded and not rescored. International KYC, cross-currency FX and consent management are still empty. Segment width = weight &middot; fill = build evidence, <em>not</em> board status. From the latest frame, 10 Dec 2026 &mdash; <a href="2026-12-10.html#mvp-method">method and capability table</a>.</p>
 </section>
 
 <main class="frames">
+
+  <a class="frame" href="2026-12-10.html">
+    <span class="frame__idx num">79</span>
+    <span>
+      <span class="frame__date">10 Dec 2026</span>
+      <span class="frame__sum"><strong>The dashboard now deploys itself to production on every push, and nothing else moved.</strong> One new workflow in <code>beevia-admin</code> calls a shared Vercel workflow this workspace cannot read; the repository has no test or build step of its own. No board action in 29 days, the freeze still has no recorded decision, and none of yesterday's 37 recommendations is newly met. The audit was clean on the first run (192 / 93); MVP estimate unchanged.</span>
+      <span class="frame__bar" aria-hidden="true"><i style="flex:33"></i><u style="flex:11"></u></span>
+    </span>
+    <span class="frame__stats">
+      <div><span>Sprint</span><span>1002 &middot; ended 5 Nov &middot; 1 To do &middot; 2 In progress &middot; 33 QA &middot; 0 Blocked &middot; 8 Done</span></div>
+      <div><span>MVP est</span><span>&asymp;69% &middot; &Delta; 0</span></div>
+      <div><span>Test-gated deploys</span><span>0 of 4 repos that deploy on push</span></div>
+      <div><span>Recommendations</span><span>0 of 37 newly met</span></div>
+      <div><span>Board actions</span><span>0 since 9 Dec &middot; all three boards</span></div>
+      <div><span>API surface</span><span>192 / 93 &middot; no drift</span></div>
+    </span>
+  </a>
 
   <a class="frame" href="2026-12-09.html">
     <span class="frame__idx num">78</span>
@@ -1424,7 +1441,7 @@
 <footer class="foot">
   <span class="barcode barcode--lg" aria-hidden="true"></span>
   <span>Frames are written by the <code>beevia-refresh</code> skill alongside the Markdown in <code>project-status/</code>.</span>
-  <span><a href="2026-12-09.html">Latest</a></span>
+  <span><a href="2026-12-10.html">Latest</a></span>
 </footer>
 
 <script src="ui.js"></script>

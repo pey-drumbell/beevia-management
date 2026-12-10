@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beevia — Project Status — 10 Dec 2026</title>
+<meta name="description" content="Almost nothing moved: the dashboard now deploys to Vercel production on every push to main, through a shared workflow this workspace cannot read. No board action in 29 days; the NIN freeze&#x27;s second wave has no recorded decision; the API surface is unchanged at 192 / 93. MVP estimate unchanged at 68.52.">
+<meta name="color-scheme" content="dark">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!--
+  DIRECTION CONTRACT · seed 6c4a0ed0 (carried forward unchanged)
+  THESIS: A status report whose subject is the disagreement between its sources.
+  STORY: The only change in a day is a deploy workflow for the dashboard: every push to main now goes to Vercel production,
+  with no test or build step in its own repository. No board moved, the freeze has no recorded decision, and none of
+  yesterday's 37 recommendations became newly met. The audit was clean on the first run.
+-->
+
+<div class="topbar">
+    <div class="topbar__mark">
+      <span class="barcode" aria-hidden="true"></span>
+      <span class="topbar__wordmark">Beevia</span>
+    </div>
+    <nav class="topbar__nav label" aria-label="Report">
+      <a href="index.html">Archive</a>
+      <a href="#overview">Overview</a>
+      <a href="#s3"><span>Code</span></a>
+      <a href="#s1"><span>Board</span></a>
+      <a href="#method">Method</a>
+    </nav>
+</div>
+
+<header class="masthead">
+  <div class="field">
+    <div class="field__rail field__rail--l">
+      <dl>
+        <dt>Sprints open</dt>
+        <dd>1002 &middot; 21 Oct &rarr; 5 Nov &middot; ended thirty-five days ago, day 51</dd>
+        <dt>1002 leaves</dt>
+        <dd>1 To do &middot; 2 In progress &middot; 33 QA &middot; 0 Blocked &middot; 8 Done</dd>
+        <dt>Route drift</dt>
+        <dd>0 drift &middot; 192 / 93</dd>
+        <dt>Window</dt>
+        <dd>1 day &middot; code and boards</dd>
+      </dl>
+    </div>
+
+    <div class="field__stage">
+      <div class="field__title">
+        <h1>Project<br>Status</h1>
+      </div>
+      <div class="field__meta num">
+        <span>2026-12-10</span>
+        <span>Dashboard now deploys to production on push &middot; no board moved &middot; freeze still undecided</span>
+        <span>21 Oct&ndash;5 Nov</span>
+        <span>api dc5767d &middot; admin-api d49641d &middot; db-schema v0.0.61 &middot; admin c189638 &middot; mobile main e40116d &middot; status branch f0fd045</span>
+      </div>
+    </div>
+
+    <div class="field__rail field__rail--r">
+      <dl>
+        <dt>NIN grace</dt>
+        <dd>second wave in its second day &middot; no recorded decision</dd>
+        <dt>Commits since 9 Dec</dt>
+        <dd>1 + 1 merge &middot; the dashboard's deploy workflow</dd>
+        <dt>Board actions, all boards</dt>
+        <dd>0 &middot; 1002 last touched 11 Nov</dd>
+        <dt>9 Dec recommendations met</dt>
+        <dd>0 of 37 newly &middot; 2 in part</dd>
+      </dl>
+    </div>
+  </div>
+</header>
+
+<section class="mvp" aria-label="MVP readiness estimate">
+  <div class="mvp__head">
+    <span class="mvp__label label">MVP readiness &mdash; estimate</span>
+    <span class="mvp__pct num">&asymp;69%</span>
+    <span class="mvp__meta num">target 2026-09-01 &middot; provisional &middot; 100 days past</span>
+  </div>
+  <div class="mvp__bar" role="img" aria-label="Weighted capability bar: roughly 69 percent built, unchanged at 68.52. E2EE messaging 0.90; voice and video calling 0.92; message translation 0.60; local KYC 0.95; multi-currency wallets 0.85; send-request-receive 0.92; virtual cards 0.88; admin oversight 0.97. International KYC, cross-currency FX and consent management remain at zero. Scores measure built code, not acceptance.">
+    <span class="mvp__seg" style="flex:15" title="E2EE messaging — 0.90"><i style="width:90%"></i></span>
+    <span class="mvp__seg" style="flex:8" title="Voice &amp; video calling — 0.92"><i style="width:92%"></i></span>
+    <span class="mvp__seg" style="flex:7" title="Message translation — 0.60"><i style="width:60%"></i></span>
+    <span class="mvp__seg" style="flex:8" title="Local KYC tier (BVN) — 0.95"><i style="width:95%"></i></span>
+    <span class="mvp__seg" style="flex:6" title="International KYC tier — 0"></span>
+    <span class="mvp__seg" style="flex:12" title="Multi-currency wallets — 0.85"><i style="width:85%"></i></span>
+    <span class="mvp__seg" style="flex:12" title="Send / request / receive — 0.92"><i style="width:92%"></i></span>
+    <span class="mvp__seg" style="flex:12" title="Cross-currency FX — 0"></span>
+    <span class="mvp__seg" style="flex:10" title="Virtual cards — 0.88"><i style="width:88%"></i></span>
+    <span class="mvp__seg" style="flex:4" title="Consent management — 0"></span>
+    <span class="mvp__seg" style="flex:6" title="Admin oversight — 0.97"><i style="width:97%"></i></span>
+  </div>
+  <p class="mvp__read"><strong>68.52, unchanged.</strong> The one merge today is a deploy workflow for the dashboard, which no capability line covers, so no score moves. The admin console still cannot show NIN status; that gap is recorded and not rescored. International KYC, cross-currency FX and consent management are still empty. Segment width = weight &middot; fill = build evidence, <em>not</em> board status. <a href="#mvp-method">Method and capability table</a>.</p>
+</section>
+
+<div class="shell">
+  <nav class="contents label" aria-label="Contents">
+    Contents
+    <ol>
+      <li><a href="#overview"><span>00</span> Quick overview</a></li>
+      <li><a href="#s1"><span>01</span> Board movement</a></li>
+      <li><a href="#s2"><span>02</span> Sprint 1002: review vs code</a></li>
+      <li><a href="#s3"><span>03</span> Code, API and the grace date</a></li>
+      <li><a href="#s4"><span>04</span> Risks</a></li>
+      <li><a href="#s5"><span>05</span> PRD gap</a></li>
+      <li><a href="#s6"><span>06</span> Team performance</a></li>
+      <li><a href="#s7"><span>07</span> Previous recommendations</a></li>
+      <li><a href="#s8"><span>08</span> What I would do this week</a></li>
+      <li><a href="#admin"><span>&mdash;</span> Admin dashboard board</a></li>
+      <li><a href="#method"><span>&mdash;</span> Method</a></li>
+    </ol>
+  </nav>
+
+  <main class="doc">
+    <section class="sec" id="overview">
+      <div class="sec__h"><span class="sec__n">00</span><h2>Quick overview</h2></div>
+
+<div class="invert" style="margin-bottom:var(--s-6)"><p class="lede"><strong>Almost nothing moved: the only change in a day is a new <code>beevia-admin</code> workflow that deploys the dashboard to Vercel production on every push to <code>main</code>, with no test or build step in the repository's own workflow and a shared workflow this workspace cannot read. No board moved (29 days since 1002's last action), the NIN freeze's second wave is in its second day with no recorded decision, and none of yesterday's 37 recommendations became newly met. API surface unchanged at 192 / 93, audit clean on the first run; MVP estimate unchanged at 68.52 (≈69%).</strong></p></div>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th style="text-align: right;">9 Dec</th>
+<th style="text-align: right;">10 Dec</th>
+<th scope="col">Δ</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Next accounts to reach their own 30 days</th>
+<td style="text-align: right;">from about 09:47 UTC on 9 Dec</td>
+<td style="text-align: right;"><strong>under way since 09:47 UTC on 9 Dec</strong></td>
+<td>accounts opened without a NIN since <code>beevia-api</code> #104</td>
+</tr>
+<tr><th scope="row">Recorded decision on what a lapsed account may do</th>
+<td style="text-align: right;">none</td>
+<td style="text-align: right;"><strong>none</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Reminder sent outside the app before the date</th>
+<td style="text-align: right;">none in the code</td>
+<td style="text-align: right;"><strong>none in the code</strong></td>
+<td>unchanged</td>
+</tr>
+<tr><th scope="row">Admin API / support assistant read NIN status or grace date</th>
+<td style="text-align: right;">neither</td>
+<td style="text-align: right;"><strong>neither</strong></td>
+<td>no file touched</td>
+</tr>
+<tr><th scope="row">Public route that tells a frozen account to "withdraw in the app" to delete itself</th>
+<td style="text-align: right;"><code>GET /account-deletion/account</code></td>
+<td style="text-align: right;"><strong><code>GET /account-deletion/account</code></strong></td>
+<td>unchanged, §3.2</td>
+</tr>
+<tr><th scope="row">Chat shows the error code on a refused payment</th>
+<td style="text-align: right;">yes</td>
+<td style="text-align: right;"><strong>yes</strong></td>
+<td><code>payment_events.dart:42</code> unchanged</td>
+</tr>
+<tr><th scope="row">Person-authored commits on any branch in the window (non-merge)</th>
+<td style="text-align: right;">4 (+3 merge commits)</td>
+<td style="text-align: right;"><strong>1</strong> (+1 merge commit)</td>
+<td>the dashboard's deploy workflow, §3.6</td>
+</tr>
+<tr><th scope="row">Pull requests merged in the window</th>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;"><strong>1</strong></td>
+<td><code>beevia-admin</code> #1, the first pull request in that repository</td>
+</tr>
+<tr><th scope="row">Board actions on 1002 since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>last action 11 Nov 06:53 UTC, <strong>29.3 days</strong> ago</td>
+</tr>
+<tr><th scope="row">Board actions on 0901-admin since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>last action 18 Nov 15:03 UTC, 22.0 days ago</td>
+</tr>
+<tr><th scope="row">Sprint 1002 items (leaves + parents)</th>
+<td style="text-align: right;">63 (44+19)</td>
+<td style="text-align: right;"><strong>63 (44+19)</strong></td>
+<td>none added, none removed</td>
+</tr>
+<tr><th scope="row">Sprint 1002 leaves To do / In progress / REVIEW/QA / BLOCKED / Done</th>
+<td style="text-align: right;">1 / 2 / 33 / 0 / 8</td>
+<td style="text-align: right;"><strong>1 / 2 / 33 / 0 / 8</strong></td>
+<td>no change since 11 Nov</td>
+</tr>
+<tr><th scope="row">Transitions into REVIEW/QA, last 7 days (leaves)</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Items that left REVIEW/QA on 1002, ever</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">1002 REVIEW/QA leaves with matching <strong>merged</strong> code</th>
+<td style="text-align: right;">24 of 33</td>
+<td style="text-align: right;"><strong>24 of 33</strong></td>
+<td>carried; nothing on 1002 merged</td>
+</tr>
+<tr><th scope="row">API surface (consumer / admin)</th>
+<td style="text-align: right;">192 / 93</td>
+<td style="text-align: right;"><strong>192 / 93</strong></td>
+<td>no route added or removed</td>
+</tr>
+<tr><th scope="row">Proposed operations (consumer / admin)</th>
+<td style="text-align: right;">32 / 18</td>
+<td style="text-align: right;"><strong>32 / 18</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Mobile branch furthest ahead of <code>main</code></th>
+<td style="text-align: right;">6 commits</td>
+<td style="text-align: right;"><strong>6 commits</strong></td>
+<td><code>feat-status-delete-account</code> <code>f0fd045</code>; still no PR for either branch</td>
+</tr>
+<tr><th scope="row">iOS build number on the furthest branch / on <code>main</code></th>
+<td style="text-align: right;">16 / 10</td>
+<td style="text-align: right;"><strong>16 / 10</strong></td>
+<td>1.1.7 against 1.1.1</td>
+</tr>
+<tr><th scope="row">Dependabot branches open on <code>beevia-mobile</code></th>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;"><strong>8</strong></td>
+<td>none updated today</td>
+</tr>
+<tr><th scope="row">Repos that deploy production on push with no test gate visible</th>
+<td style="text-align: right;">3 (the backends)</td>
+<td style="text-align: right;"><strong>4</strong></td>
+<td><code>beevia-admin</code> joins, §3.6</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin</code> days since a commit by its owner</th>
+<td style="text-align: right;">40.0</td>
+<td style="text-align: right;"><strong>41.0</strong></td>
+<td>the one commit today is the backend lead's</td>
+</tr>
+<tr><th scope="row"><code>beevia-mobile</code> days since <code>main</code> moved / since a person's commit on any branch</th>
+<td style="text-align: right;">29.0 / 0.0</td>
+<td style="text-align: right;"><strong>30.0 / 1.0</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row"><code>beevia-api</code> / <code>beevia-admin-api</code> / <code>beevia-db-schema</code> days since a person's commit</th>
+<td style="text-align: right;">0.0 / 6.7 / 0.1</td>
+<td style="text-align: right;"><strong>1.0 / 7.7 / 1.1</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Estimation points set (1002)</th>
+<td style="text-align: right;">0/63</td>
+<td style="text-align: right;"><strong>0/63</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">MVP readiness (estimate)</th>
+<td style="text-align: right;">≈69% (68.52)</td>
+<td style="text-align: right;"><strong>≈69%</strong> (68.52)</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Nothing in the 9 Dec edition needed correcting.</strong> Its spec and RFC changes still hold: the shadow audit was clean on the first run today (192 and 93, both specs healthy), and the <code>securitySchemes</code> block it added is still in <code>openapi.yaml</code>. The in-repo audit's three "problems" are the phantom lines from the three <code>diverged</code> working trees, as before, and were not acted on.</p>
+<p><strong>Team, at a glance:</strong></p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Person</th>
+<th scope="col">Owns</th>
+<th scope="col">Board leaves</th>
+<th style="text-align: right;">Submissions (7d)</th>
+<th scope="col">Median cycle</th>
+<th scope="col">Open WIP</th>
+<th style="text-align: right;">Commits (7d)</th>
+<th scope="col">Flag</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Ayomikun Araoye</th>
+<td>backend + admin API</td>
+<td><strong>1002: 18</strong> (16 REVIEW/QA, 2 Done) · <code>I392</code> shared · 0901-admin: 4, all Done</td>
+<td style="text-align: right;"><strong>0</strong> (last own: <code>I362</code>, 11 Nov)</td>
+<td>1.48 d (n=22)</td>
+<td>none</td>
+<td style="text-align: right;"><strong>8</strong> (5 <code>beevia-api</code>, 2 <code>beevia-db-schema</code>, 1 <code>beevia-admin</code>), under <code>Phoenixdadhev</code></td>
+<td>Today's one commit is the dashboard's deploy workflow. Yesterday's web page still has no board item</td>
+</tr>
+<tr><th scope="row">David Samuel</th>
+<td>mobile</td>
+<td><strong>1002: 16</strong> (1 To do, 2 In progress, 11 REVIEW/QA, 2 Done) · <code>I392</code> shared</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>0.99 d (n=36)</td>
+<td>2: <code>I331</code> (<strong>49.2 d</strong>), <code>I361</code> (37.3 d). Both have code on <code>main</code></td>
+<td style="text-align: right;"><strong>2</strong>, 3 Dec and 9 Dec, under <code>Davidtariq96</code></td>
+<td>No commit today. Status branch 6 ahead of <code>main</code>, build 16, no PR. Chat error text is still a one-line fix</td>
+</tr>
+<tr><th scope="row">Philip Chidera</th>
+<td>design</td>
+<td><strong>1002: 7</strong> (4 REVIEW/QA, 3 Done) · <code>I392</code> shared (Done)</td>
+<td style="text-align: right;">0</td>
+<td>0.89 d (n=3)</td>
+<td>none</td>
+<td style="text-align: right;">n/a</td>
+<td>No board action in 38.0 days</td>
+</tr>
+<tr><th scope="row">Promise Udo</th>
+<td>admin dashboard</td>
+<td>0901-admin: 4, all Done · <strong>1002: 0</strong></td>
+<td style="text-align: right;">0</td>
+<td>n/a</td>
+<td>none</td>
+<td style="text-align: right;"><strong>0</strong> (<code>beevia-admin</code>, last 30 Oct)</td>
+<td>No commit in 41.0 days; no item open on any board. The dashboard got deploy plumbing today, from the backend lead</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>The three questions for standup:</strong> (1) <strong>How many accounts are frozen today, and what do they hold?</strong> One read-only query answers it (§3.3); the second wave is now in its second day. (2) <strong>What does the shared Vercel workflow run before it deploys, and who may change it?</strong> The dashboard now goes to production on every push to <code>main</code> through a workflow in the organisation's <code>.github</code> repository, referenced at <code>@main</code>, which this workspace cannot read (§3.6). (3) <strong>What are you each working on that is not on the board?</strong> The web delete-account page, the status work and today's deploy workflow have no item on any board. That is a question, not a finding about anyone.</p>
+<p><strong>The three things worth knowing:</strong></p>
+<div class="stack">
+  <div class="finding"><div class="finding__n num">1</div><div><p><strong>The freeze is rolling, and nothing about it changed overnight.</strong> Every bank account opened without a NIN gets its own 30 days, counted from the day the account opens, and since 9 Dec accounts can lapse on any day. Nothing outside the app warns a person, neither the admin console nor the support assistant reads the NIN or the date, and the public delete-account page still sends a person holding a balance to "withdraw in the app", which a frozen account is refused. Whether any real account is affected cannot be seen from here.</p></div></div>
+  <div class="finding"><div class="finding__n num">2</div><div><p><strong>The dashboard now deploys itself to production, and nothing in its repository tests first.</strong> <code>beevia-admin</code> #1 (10 Dec, 12:30 UTC) adds a workflow that calls an organisation-level <code>vercel-deploy.yml@main</code> on every push to <code>main</code>, and on manual dispatch. It is the first workflow and the first pull request in that repository. It is the fourth repository that reaches production on push; the other three are the backends, which still skip their own test gate. Read from the file; whether the shared workflow builds or tests first is not visible from here.</p></div></div>
+  <div class="finding"><div class="finding__n num">3</div><div><p><strong>The boards and the review queue did not move, for the 29th day.</strong> No board action on any of the five boards, the same 36 non-Done leaves on 1002 (now 35 days past its end, with no successor), no pull request for either mobile branch, and 0 of the 37 recommendations newly met (§7). The work that is happening, the web page, the status branch and the deploy workflow, is on no board.</p></div></div>
+</div>
+<p><strong>If you read nothing else:</strong> run the query in §3.3 today, and settle what a frozen account holding money is allowed to do before the web page goes live.</p>
+    </section>
+
+    <section class="sec" id="s1">
+      <div class="sec__h"><span class="sec__n">01</span><h2>Board movement</h2></div>
+
+<h3>1.1 All three boards read; none moved, again</h3>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Board</th>
+<th style="text-align: right;">Items</th>
+<th scope="col">Last action</th>
+<th scope="col">Since the 9 Dec export</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">1002 (live, scratch export)</th>
+<td style="text-align: right;">63 (44 leaves + 19 parents)</td>
+<td>11 Nov 06:53 UTC, 29.3 days ago</td>
+<td><strong>0 actions.</strong> Sidecar byte-identical; CSV identical apart from its export date</td>
+</tr>
+<tr><th scope="row">0901-admin</th>
+<td style="text-align: right;">12 (8 leaves + 4 parents), all Done</td>
+<td>18 Nov 15:03 UTC, 22.0 days ago</td>
+<td><strong>0 actions.</strong> Same comparison, same result</td>
+</tr>
+<tr><th scope="row">08-01 (the in-repo main export)</th>
+<td style="text-align: right;">64 (41 leaves + 23 parents), all Done</td>
+<td>3 Sep</td>
+<td><strong>0 actions.</strong> The audit's <code>SINCE</code> block reports no change, as it must for a closed sprint</td>
+</tr>
+<tr><th scope="row">0902, 0901</th>
+<td style="text-align: right;">closed</td>
+<td>21 Oct, 30 Sep</td>
+<td>not re-exported; the 4 Dec copies were used for cycle times</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Zoho's sprint list, checked after the exports (the exporter's "no sprint matches" message), is <code>['1002', '0902', '0901', '08-01', '0702', '0701']</code> for Beevia and <code>['0901-admin']</code> for the admin project: <strong>no successor to 1002 on either board.</strong> <code>ZOHO_SPRINT_FILTER</code> still points at 08-01.</p>
+<h3>1.2 Thirty-five days past 1002's end</h3>
+<p>36 of its 44 leaves are not Done: 33 in REVIEW/QA, 2 In progress (<code>I331</code>, <code>I361</code>) and 1 To do (<code>I373</code>). <strong>No item on 1002 mentions the NIN, the grace period, account deletion or the web page.</strong> Status, account deletion (both the app's and the web page), tier enforcement, message edit, Forgot PIN, the dashboard's deploy workflow and both mobile branches are still on no board.</p>
+    </section>
+
+    <section class="sec" id="s2">
+      <div class="sec__h"><span class="sec__n">02</span><h2>Sprint 1002: what is in review, and whether the code exists</h2></div>
+
+<p>Unchanged since 11 Nov, and no 1002 item's code reached <code>main</code> today (the only merge was a CI file), so the 4 Dec mapping is carried.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">REVIEW/QA leaves (33)</th>
+<th style="text-align: right;">Count</th>
+<th scope="col">Items</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Backend, matching merged code</th>
+<td style="text-align: right;">12</td>
+<td><code>I366</code>, <code>I335</code>, <code>I338</code>, <code>I341</code>, <code>I332</code>, <code>I344</code>, <code>I347</code>, <code>I350</code>, <code>I352</code>, <code>I387</code>, <code>I391</code>, <code>I362</code></td>
+</tr>
+<tr><th scope="row">Mobile, matching merged code</th>
+<td style="text-align: right;">12</td>
+<td><code>I334</code>, <code>I337</code>, <code>I340</code>, <code>I343</code>, <code>I346</code>, <code>I354</code>, <code>I357</code>, <code>I365</code>, <code>I369</code>, <code>I376</code>, <code>I390</code>, <code>I386</code></td>
+</tr>
+<tr><th scope="row">Backend, already existed or no identifiable change</th>
+<td style="text-align: right;">3</td>
+<td><code>I370</code>, <code>I377</code>, <code>I358</code></td>
+</tr>
+<tr><th scope="row">Moved to review, no matching code</th>
+<td style="text-align: right;">2</td>
+<td><code>I348</code> (dashboard screen is mock only), <code>I372</code> (no code, not buildable as written)</td>
+</tr>
+<tr><th scope="row">Design</th>
+<td style="text-align: right;">4</td>
+<td><code>I364</code>, <code>I368</code>, <code>I375</code>, <code>I389</code> (design files are not in git)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>I380</code>, <code>I384</code> and part of <code>I381</code> are Done without matching merged code. <code>I390</code> and <code>I359</code> are still unassigned.</p>
+    </section>
+
+    <section class="sec" id="s3">
+      <div class="sec__h"><span class="sec__n">03</span><h2>Code, API surface and spec drift</h2></div>
+
+<p><strong>No drift today.</strong> Against a fresh <code>git archive</code> shadow of <code>origin/main</code> the audit's first run reported 192 routes in code and 192 in <code>openapi.yaml</code>, 93 and 93 in <code>openapi.admin.yaml</code>, proposed 32 / 18, all four specs healthy, exit 0. No spec or RFC was edited. The in-repo audit exits 1 with the same phantom lines as yesterday from the three <code>diverged</code> working trees (2 undocumented and 63 documented-not-in-code for the consumer API, 59 for the admin API); it was not acted on. Its <code>SINCE 2026-12-09</code> block reports no net change and 0 items left review, 0 newly done, 0 entered review.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Repo</th>
+<th scope="col"><code>origin/main</code></th>
+<th scope="col">Since 9 Dec</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>beevia-api</code></th>
+<td><code>dc5767d</code></td>
+<td>unchanged</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin-api</code></th>
+<td><code>d49641d</code></td>
+<td>unchanged (pins schema 0.0.59)</td>
+</tr>
+<tr><th scope="row"><code>beevia-db-schema</code></th>
+<td><code>b53bc3d</code> (v0.0.61)</td>
+<td>unchanged</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin</code></th>
+<td><strong><code>c189638</code></strong> (was <code>64304ef</code>, 30 Oct)</td>
+<td><strong>+2 commits, PR #1; one workflow file added</strong></td>
+</tr>
+<tr><th scope="row"><code>beevia-mobile</code></th>
+<td><code>e40116d</code> (10 Nov)</td>
+<td><code>main</code> unchanged; <code>feat-status-delete-account</code> still <code>f0fd045</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Everything below was read from the code; nothing was run and no database was looked at.</p>
+<h3>3.1 Carried from 9 Dec: the public delete-account web page (#126, #127, schema #42)</h3>
+<p>The commit names Google Play's rule that people can delete an account without installing the app. The four routes are public, under <code>/account-deletion</code>, one per screen of the web designs:</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Step</th>
+<th scope="col">Route</th>
+<th scope="col">What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">1</th>
+<td><code>POST /account-deletion/start</code></td>
+<td>Texts a 6-digit code to the account's phone; returns the number masked. 404 <code>account_not_found</code> for an unknown or deleted number; 403 <code>account_&lt;status&gt;</code> for a suspended, deactivated or restricted account. 5 codes an hour per number, 10 per address</td>
+</tr>
+<tr><th scope="row">2</th>
+<td><code>POST /account-deletion/verify</code></td>
+<td>The right code buys a <code>deletion_token</code> (a JWT of its own type, 15 minutes). Returns <code>account_type</code> and <code>requires_pin</code>. 30 an hour per address</td>
+</tr>
+<tr><th scope="row">3</th>
+<td><code>GET /account-deletion/account</code></td>
+<td>Name, masked phone, wallets, cards, <code>pending_transactions</code>, <code>can_delete</code> and <code>blockers</code>, with the app's blocker codes</td>
+</tr>
+<tr><th scope="row">4</th>
+<td><code>POST /account-deletion/confirm</code></td>
+<td>Deletes. A banking account sends its PIN; a chat-only one sends none</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>The deletion itself is the app's.</strong> Same blockers, same closing of cards at the card partner, same encrypted 5-year record, now stamped <code>source: web</code> (schema 0.0.61, migration 0059, an additive enum and a defaulted column). The app's endpoints are unchanged.</li>
+<li><strong>The PIN changed mid-day.</strong> #126 first confirmed a banking account with its date of birth and a Redis lock; #127 replaced it with the account PIN, through <code>AuthService.verifyPin</code>, so it shares the app's wrong-PIN lock and runs after the money checks. <code>verify-dob</code> never reached this workspace's spec.</li>
+<li><strong>Limits are Redis counters that fail open,</strong> with a log line, because the code's own cooldown and attempt limits still hold. Express now trusts loopback (<code>trust proxy</code>), so the address-based limits count the caller only while nginx on the same host is the one proxy.</li>
+<li><strong>No front end for it is in any of the five repositories.</strong> The page is somewhere else. Its origin has to be added to <code>CORS_ORIGIN</code>; whether that has been done is not visible.</li>
+</ul>
+<h3>3.2 Carried: how it meets the freeze, and the app's own deletion</h3>
+<ul>
+<li><strong>A frozen account with money cannot use it.</strong> <code>nonzero_balance</code> blocks deletion whatever the tier, and the page's guidance is to withdraw in the app. A Tier 0 account is refused <code>POST /wallets/withdraw</code> with <code>403 kyc_required</code>. So the only way out is <code>POST /kyc/nin</code>, and the page does not say so. The same dead end existed in the app's flow (7 Dec §3.4); a public page for Google Play reviewers and the public makes it easier to meet. Inferred from reading both paths; not run.</li>
+<li><strong>The web path asks for more than the app.</strong> A banking account's web deletion needs its PIN. <code>DELETE /users/me</code> in the app takes the texted code only (<code>suggestions.md</code> §4.22.6). The guess-in-parallel shape (7) and the <code>OTP_ECHO</code> echo (8) are the same code the web path uses, now reachable with only a phone number.</li>
+<li><strong>The page reveals whether a number has an account</strong> (<code>account_not_found</code>). It is what the design shows and the start route is rate limited; it is recorded as a decision for the owner (<code>suggestions.md</code>, update of 9 Dec).</li>
+<li><strong>The backend deployed on push with no test gate.</strong> <code>release.yml</code> still says "Deliberately not <code>needs: test</code>", and <code>beevia-db-schema</code> runs <code>db:migrate</code> after each release. The merges were made under <code>Ayomikun Araoye</code> and the commits under <code>Phoenixdadhev</code>, which are one person by the inferred mapping; whether a second person reviewed them is not visible.</li>
+</ul>
+<h3>3.3 The query for the NIN freeze</h3>
+<p>This is written from the schema and <strong>has not been run against any database</strong>. It is read-only. It groups bank accounts without a NIN by the day their grace ends, for those already lapsed and those lapsing within 14 days.</p>
+<pre class="scrolls" style="overflow-x:auto;max-width:100%"><code class="language-sql">SELECT (u.kyc_grace_until AT TIME ZONE 'UTC')::date AS grace_ends,
+       coalesce(u.kyc_grace_until &lt;= now(), true)   AS lapsed,
+       count(DISTINCT u.id)                         AS users,
+       sum(w.balance)                               AS balance
+FROM users u
+JOIN wallets w ON w.user_id = u.id AND w.wallet_type = 'user'
+WHERE u.is_bvn_valid
+  AND u.nin_verified_at IS NULL
+  AND (u.kyc_grace_until IS NULL OR u.kyc_grace_until &lt; now() + interval '14 days')
+GROUP BY 1, 2
+ORDER BY 1;
+</code></pre>
+<p>What a lapsed account can do (carried from 7 Dec; unchanged, no money-policy file changed today):</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Action</th>
+<th scope="col">Result</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Send, transfer, pay a request, fund a card, withdraw to a bank</th>
+<td>refused, <code>403 kyc_required</code></td>
+</tr>
+<tr><th scope="row">Accept a send, request money, start a top-up</th>
+<td>refused, <code>400 max_balance_exceeded</code></td>
+</tr>
+<tr><th scope="row">Be sent or paid money by someone else</th>
+<td>refused to the sender, <code>400 recipient_cannot_receive</code></td>
+</tr>
+<tr><th scope="row">Receive a bank transfer to their account number</th>
+<td><strong>credited</strong>, with an internal alert</td>
+</tr>
+<tr><th scope="row">Move money from a card back to the wallet</th>
+<td>allowed</td>
+</tr>
+<tr><th scope="row">Delete the account, in the app or on the web page</th>
+<td>blocked while a balance remains</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Before the date, the server sends no reminder (no scheduled job reads <code>kyc_grace_until</code>), and the app's banner is the only warning. After it, <code>beevia-admin-api</code> has no reference to <code>nin_verified_at</code> or <code>kyc_grace_until</code>, its verification view has five checks and no NIN check, and the support assistant's account lookup returns neither. None of those files changed today.</p>
+<h3>3.4 Documents changed today</h3>
+<ul>
+<li><code>suggestions.md</code>: an update under §7.7 recording the dashboard's deploy workflow and what could not be read.</li>
+<li>Not changed: <code>openapi.yaml</code>, <code>openapi.proposed.yaml</code>, <code>openapi.admin.yaml</code>, <code>openapi.admin.proposed.yaml</code>, <code>api-rfc.md</code>, <code>admin-api-rfc.md</code>. The audit found nothing to reconcile.</li>
+</ul>
+<h3>3.5 The mobile branch (unchanged)</h3>
+<p><code>feat-status-delete-account</code> is still at <code>f0fd045</code> (9 Dec, 14:53 UTC), build 16, 6 commits ahead of <code>main</code>, with no PR. <code>main</code> is still at 1.1.1 (build 10) and <code>feat-forget-pin-fixes</code> at 1.1.6 (build 15). The branch does not touch the delete-account screens, so the three disagreements with the server recorded on 4 Dec (<code>suggestions.md</code> §4.22, points 26 to 28) are unchanged. No mobile commit landed today; the eight Dependabot branches are the same ones.</p>
+<h3>3.6 New today: the dashboard deploys to Vercel production on every push to <code>main</code></h3>
+<p><code>beevia-admin</code> had no <code>.github</code> directory until today. <code>d8c1aa6</code> (12:05 UTC, <code>Phoenixdadhev</code>) and its merge <code>c189638</code> (12:30 UTC, <code>Ayomikun Araoye</code>, PR #1) add one file, <code>.github/workflows/vercel-deploy.yml</code>:</p>
+<ul>
+<li><strong>Triggers:</strong> every push to <code>main</code>, and manual dispatch.</li>
+<li><strong>What it runs:</strong> one job that calls <code>Drumbell-Technologies/.github/.github/workflows/vercel-deploy.yml@main</code>, the organisation's reusable workflow. The commit message says "to Vercel production".</li>
+<li><strong>Secrets and permissions:</strong> <code>VERCEL_TOKEN</code>, <code>VERCEL_ORG_ID</code> and <code>VERCEL_PROJECT_ID</code> are passed by name, not with <code>secrets: inherit</code>, under <code>permissions: contents: read</code>. That is the narrower choice.</li>
+<li><strong>What it does not have:</strong> no test, lint, type-check or build job in this repository's own workflow, which is its only workflow. This puts the dashboard in the same position as the three backends (§4, <code>suggestions.md</code> §7.7).</li>
+<li><strong>What cannot be seen from here:</strong> the reusable workflow. The GitHub API returns 404 for it from this workspace, so it is probably private to the organisation. Whether it builds or tests before it deploys is unknown. It is referenced at <code>@main</code>, a moving ref, so a change in the organisation's <code>.github</code> repository changes what this deploy does with no commit in <code>beevia-admin</code>. Nor is it visible whether the repository requires reviews before a push to <code>main</code> reaches the branch, or where the dashboard was hosted before today.</li>
+<li><strong>What a deploy would contain:</strong> whatever <code>main</code> holds on each push. In <code>main</code>, the general API mock is opt-in (<code>NEXT_PUBLIC_USE_MOCKS === "true"</code>, <code>src/lib/api-client.ts:7</code>), but the support-triage feature serves an in-memory mock <strong>unless <code>NEXT_PUBLIC_USE_MOCK_SUPPORT_API</code> is set to <code>false</code></strong> (<code>src/features/support-triage/constants.ts:15</code>). Whether the Vercel project sets it is not visible, so a deployed build may show staff mock triage data. Read from the code; no build output was seen.</li>
+</ul>
+<p>Read from the file; nothing was run, deployed or fetched from Vercel.</p>
+    </section>
+
+    <section class="sec" id="s4">
+      <div class="sec__h"><span class="sec__n">04</span><h2>Risks</h2></div>
+
+<ul>
+<li><strong>Money can be held with no way out for the person and no view of it for staff.</strong> Withdrawal is refused with everything else, deposits keep arriving, and account closure is blocked. <strong>A public page now sends such a person to the app to withdraw.</strong> The size is unknown from here; it could be zero if there are no real users yet, or if the data was changed by hand.</li>
+<li><strong>It repeats on a rolling basis,</strong> and accounts can lapse on any day since about 09:47 UTC on 9 Dec, so a one-off data fix does not end it.</li>
+<li><strong>People may learn of it only by being refused,</strong> if they do not open the app before the date. In chat the refusal is a code.</li>
+<li><strong>A deletion code can be requested for any phone number,</strong> five an hour, on a public route, and an unlocked phone is still enough to delete an account in the app, which no longer asks for the PIN.</li>
+<li><strong>Moderation rules one person cannot satisfy:</strong> only Super Admin holds <code>statuses</code>, and suspensions and appeals each need a second admin.</li>
+<li><strong>Thirty days of mobile work is on two stacked branches with no pull request,</strong> including the only way out of the PIN lock.</li>
+<li><strong>Backend changes that decide who may move money, and who may delete an account, reach production on push, with no test gate</strong> and no visible second reader. <strong>From today the dashboard does too,</strong> through a shared workflow that cannot be read from here (§3.6).</li>
+<li><strong>Status and the delete-account page are outside the PRD, the boards and the readiness rubric,</strong> with no recorded decision.</li>
+<li><strong>A review queue with code behind it and nobody accepting;</strong> 1002 is 35 days past its end.</li>
+<li><strong>The dashboard has no open item and no commit from its owner for 41 days,</strong> while 17 moderation routes and the support inbox wait for screens. Today's only commit there is deploy plumbing.</li>
+<li>Carried, unchanged: the limit and approval checks can be raced; deletion leaves personal data outside the encrypted record; unreviewed Status cases keep readable evidence; <code>KYC_RESET_ENABLED</code> has no production guard; BVN and NIN lookups send a consent flag with no consent record.</li>
+</ul>
+    </section>
+
+    <section class="sec" id="s5">
+      <div class="sec__h"><span class="sec__n">05</span><h2>PRD gap</h2></div>
+
+<p><strong>No change to any rubric line.</strong> Nothing merged today that a capability line covers: a deploy workflow for the dashboard is delivery plumbing, not a built capability. The delete-account page (9 Dec) is a store requirement, not a PRD capability, so it is recorded and not scored. The structural gaps are the same: international KYC (6 points of the rubric), cross-currency FX (12), consent management (4) and, in part, multi-currency wallets and virtual cards. Whether an unverified account should be unable to withdraw its own balance is a product and compliance decision that the PRD file in this workspace does not settle, and this report does not take a side.</p>
+    </section>
+
+    <section class="sec" id="s6">
+      <div class="sec__h"><span class="sec__n">06</span><h2>Team performance: detail</h2></div>
+
+<p>All flow figures come from the activity sidecars (the <code>actiontime</code> of each transition), never from <code>Last Modified</code>. The 7-day window is 3 Dec 15:05 → 10 Dec 15:03 UTC. Commit counts are non-merge commits on all remote branches in that window, with each person's git identities summed and bots excluded. The two identity mappings (<code>Phoenixdadhev</code> → Ayomikun, <code>Davidtariq96</code> → David) are inferred, not confirmed. <strong>No submission was made by anyone, so there is no actor split to report.</strong></p>
+<p>Median cycle times are unchanged: Ayomikun 1.48 d (n=22), David 0.99 d (n=36), Philip 0.89 d (n=3).</p>
+<h3>6.1 Ayomikun Araoye: backend + admin API</h3>
+<p>8 commits in the window (5 <code>beevia-api</code>, 2 <code>beevia-db-schema</code>, 1 <code>beevia-admin</code>, none in <code>beevia-admin-api</code>), plus one merge commit (<code>beevia-admin</code> #1). Only one is from the last 24 hours, the dashboard's deploy workflow; the other seven are 9 Dec and earlier. The figure will keep falling over the next days, because the 2 Dec commits have already left the window. Last board submission <code>I362</code> on 11 Nov, 29.3 days ago. No WIP on any board, and 16 leaves in REVIEW/QA that nobody has accepted or returned. The web page and the deploy workflow have no board item, which is a process gap rather than a finding about the work.</p>
+<h3>6.2 David Samuel: mobile</h3>
+<p>2 commits in the window, both on <code>feat-status-delete-account</code> (3 Dec and 9 Dec), none today. Two WIP items, both with code on <code>main</code>: <code>I331</code> at 49.2 days and <code>I361</code> at 37.3 days, against a median of 0.99 days; they read as items left in the wrong column. Last own submission <code>I286</code>, 14 Oct, <strong>57.0 days</strong> ago. The chat error line is small and independent of the branches.</p>
+<h3>6.3 Philip Chidera: design</h3>
+<p>No submission, no WIP, nothing To do. Last board action 2 Nov, <strong>38.0 days</strong> ago. Design files are not in git, so whether work is continuing cannot be read from here.</p>
+<h3>6.4 Promise Udo: admin dashboard</h3>
+<p>No commits in the window; the last, <code>64304ef</code> on 30 Oct, is 41.0 days old. The one commit in <code>beevia-admin</code> today was made by the backend lead and adds only a deploy workflow, so it is not evidence about the dashboard's screens either way. No open item on any board. The admin items on 1002 (<code>I348</code>, <code>I349</code>, <code>I351</code>) are unassigned. A quiet remote is not evidence that nothing is being done; the question is what the current work is and where it is tracked. Showing NIN status (§3.3) needs an API change first.</p>
+<h3>6.5 Weekly submission trend (leaves, transitions into REVIEW/QA)</h3>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">ISO week</th>
+<th style="text-align: right;">0901</th>
+<th style="text-align: right;">0902</th>
+<th style="text-align: right;">1002</th>
+<th style="text-align: right;">by the leaf's owner</th>
+<th style="text-align: right;">by another team member</th>
+<th style="text-align: right;">by board administration</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">2026-W44 (26 Oct → 1 Nov)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>10</strong></td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W45 (2 → 8 Nov)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>16</strong></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr><th scope="row">2026-W46 (9 → 15 Nov)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>1</strong></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W47 (16 → 22 Nov)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W48 (23 → 29 Nov)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W49 (30 Nov → 6 Dec)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W50 (7 → 10 Dec, to 15:03 UTC)</th>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Leaving aside the three bulk sweeps (3 Sep, 30 Sep, 21 Oct), nobody but its submitter has accepted an item from review since <code>BVA-I268</code> on 16 Sep. <strong>The bottleneck in acceptance is the review process, not the developers.</strong> Commits are resuming while board movement is not, so the board is now the stale instrument.</p>
+<h3>6.6 What this does not measure</h3>
+<ul>
+<li><strong>No estimation points on any board,</strong> so item counts say nothing about workload.</li>
+<li><strong>Unpushed and untracked work.</strong> Everything since 12 Nov is absent from every board, and a developer can work for days before pushing.</li>
+<li><strong>Anything done outside git and Zoho,</strong> including database changes, messages to users and decisions made in conversation.</li>
+<li><strong>Correctness.</strong> No build, test or app run took place.</li>
+</ul>
+    </section>
+
+    <section class="sec" id="s7">
+      <div class="sec__h"><span class="sec__n">07</span><h2>Previous recommendations: where they stand</h2></div>
+
+<p>Written yesterday, so one day has passed. No board moved and no pull request opened in that day.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Recommendation from 9 Dec</th>
+<th scope="col">Status on 10 Dec</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row"><strong>1. Run the query and write down the result</strong></th>
+<td>Not visible. No record in git or Zoho</td>
+</tr>
+<tr><th scope="row"><strong>2. Choose and record the rule</strong></th>
+<td>❌ No record. The web page is the second place the question shows up (§3.2)</td>
+</tr>
+<tr><th scope="row"><strong>3. Tell people before their date</strong></th>
+<td>❌ No reminder in code</td>
+</tr>
+<tr><th scope="row"><strong>4. Make chat show the server's sentence; widen the banner</strong></th>
+<td>❌ <code>payment_events.dart:42</code> unchanged</td>
+</tr>
+<tr><th scope="row"><strong>5. Let support see and act</strong></th>
+<td>❌ No admin or support-assistant file changed</td>
+</tr>
+<tr><th scope="row"><strong>6. Open PRs for the two mobile branches</strong></th>
+<td>❌ No PR. The status branch has not moved since yesterday</td>
+</tr>
+<tr><th scope="row"><strong>7. Fix account deletion before its screens merge</strong></th>
+<td><strong>Partly,</strong> as yesterday. The web path asks for the PIN; <code>DELETE /users/me</code>, the code guess, <code>OTP_ECHO</code> and the client's reason values and blocker shape are unchanged</td>
+</tr>
+<tr><th scope="row"><strong>8. Decide whether Status is in the MVP</strong></th>
+<td>❌ No record here</td>
+</tr>
+<tr><th scope="row"><strong>9. Name two Status reviewers; seed a Compliance role</strong></th>
+<td>❌ No seed change</td>
+</tr>
+<tr><th scope="row"><strong>10. Review the 24 leaves; close 1002</strong></th>
+<td>❌ No board action</td>
+</tr>
+<tr><th scope="row"><strong>11. Put the untracked work on the board</strong></th>
+<td>❌ No. Today's deploy workflow is untracked too</td>
+</tr>
+<tr><th scope="row"><strong>12. Second reader; restore the test gate</strong></th>
+<td>❌ <code>release.yml</code> still skips the test gate, and <code>beevia-admin</code> now deploys on push as well (§3.6)</td>
+</tr>
+<tr><th scope="row"><strong>13. Take the Status product decisions</strong></th>
+<td>❌ Not recorded</td>
+</tr>
+<tr><th scope="row"><strong>14. Push local work to a branch</strong></th>
+<td>Met yesterday. <strong>Today's only push was a CI file;</strong> the mobile branch and the backend did not move</td>
+</tr>
+<tr><th scope="row"><strong>15. Give the dashboard current work</strong></th>
+<td>❌ No. The dashboard's only commit today is deploy plumbing, from someone else</td>
+</tr>
+<tr><th scope="row"><strong>16. Make limit checks hold under concurrency</strong></th>
+<td>❌ No code</td>
+</tr>
+<tr><th scope="row"><strong>17. Make the PIN check reserve its attempt</strong></th>
+<td>❌ No. The web path calls the same check</td>
+</tr>
+<tr><th scope="row"><strong>18. Add HTTP rate limiting</strong></th>
+<td><strong>Partly.</strong> Only the four new routes have limits, hourly and failing open. PIN, OTP and lookup routes elsewhere have none</td>
+</tr>
+<tr><th scope="row"><strong>19. Handle the new server codes in the app</strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>20. Give the Dependabot queue an owner</strong></th>
+<td>❌ Eight branches still open</td>
+</tr>
+<tr><th scope="row"><strong>21. Two-device chat; one deletion end to end</strong></th>
+<td>Not visible</td>
+</tr>
+<tr><th scope="row"><strong>22. Confirm migrations 0055–0058 and the seed</strong></th>
+<td>Not visible. There is a 0059 now, as well as 0055–0058</td>
+</tr>
+<tr><th scope="row"><strong>23. Check storage logs; backfill uploader metadata</strong></th>
+<td>Not visible</td>
+</tr>
+<tr><th scope="row"><strong>24. Startup check for the two test flags</strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>25. Seed a support role; name who is on duty</strong></th>
+<td>❌ No role seeded</td>
+</tr>
+<tr><th scope="row"><strong>26. Put the NIN step and support screens on the board</strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>27. Decide the card default and what a card limit is</strong></th>
+<td>❌ No record</td>
+</tr>
+<tr><th scope="row"><strong>28. Confirm <code>ANCHOR_POOL_ACCOUNT_ID</code></strong></th>
+<td>Not visible</td>
+</tr>
+<tr><th scope="row"><strong>29. Record consent for each BVN and NIN lookup</strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>30. Fallback metric, merchant disputes, the seams</strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>31. One real chat and dispute through the assistant</strong></th>
+<td>Not visible</td>
+</tr>
+<tr><th scope="row"><strong>32. Bring the dashboard onto the real contract</strong></th>
+<td>❌ No commit from the dashboard's owner in 41.0 days</td>
+</tr>
+<tr><th scope="row"><strong>33. Reopen <code>I380</code>/<code>I384</code>; narrow <code>I381</code></strong></th>
+<td>❌ All three still Done</td>
+</tr>
+<tr><th scope="row"><strong>34. Assign <code>I359</code> and <code>I390</code></strong></th>
+<td>❌ Both unassigned</td>
+</tr>
+<tr><th scope="row"><strong>35. Retire <code>GET /cards/{id}/transactions</code></strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>36. Generate <code>openapi.yaml</code> from the running app</strong></th>
+<td>❌ No</td>
+</tr>
+<tr><th scope="row"><strong>37. Carried items</strong></th>
+<td>❌ None moved</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>None of the 37 is newly met today, and the same two carry their part-credit from yesterday (7, 18).</strong> Point 14 was met yesterday and has no new evidence either way today. Several can only be done outside git and Zoho, where this report cannot see them.</p>
+    </section>
+
+    <section class="sec" id="s8">
+      <div class="sec__h"><span class="sec__n">08</span><h2>What I would do this week</h2></div>
+
+<p>Points 1 to 5 are about the NIN freeze. The rest are carried and in short form; the reasons are in the 4, 7 and 8 Dec editions and <code>suggestions.md</code> §4.22.</p>
+<ol>
+<li><strong>Today: run the query in §3.3</strong> and write down the result. If it is zero or all test accounts, say so, and points 2 to 5 lose their urgency.</li>
+<li><strong>Today: choose and record the rule,</strong> including what the web delete-account page says to someone who holds a balance and cannot withdraw it. Extend the dates (a data change now, plus a release if new accounts should get longer); or keep bank withdrawal open at Tier 0 (a small change to <code>payout.service.ts</code>'s check); or keep the freeze and have the page point at the NIN step. Confirm with whoever owns compliance which of these the tier rules allow.</li>
+<li><strong>Tell people before their date, not only inside the app.</strong> For the next two weeks that can be a manual message to the list from point 1; a scheduled reminder can follow.</li>
+<li><strong>Make chat show the server's sentence</strong> (one line in <code>payment_events.dart</code>, plus a test with both fields), on <code>main</code>. Widen the paused banner to say withdrawing and receiving have stopped.</li>
+<li><strong>Let support see and act:</strong> NIN status and grace date in the admin verification view and in the support assistant's account lookup (with the NIN added to its instructions), and a reviewed, logged way to extend for someone whose lookup fails.</li>
+<li><strong>Open pull requests for the two mobile branches as they stand,</strong> and say which build testers have (10, 15 or 16).</li>
+<li>Before the delete-account screens merge, <strong>and before the web page goes live:</strong> PIN back on <code>DELETE /users/me</code>, as the web path now has it; the code counted before it is compared; the code kept out of <code>OTP_ECHO</code>; the client's reason values and blocker shape matched to the server; a privacy read of what is kept; and a decision on whether "no account with this number" may be answered on a public route.</li>
+<li>Decide on the record whether Status is in the MVP.</li>
+<li>Name two Status reviewers; seed a Compliance role; add a way to withdraw a suspension request.</li>
+<li>Review the 24 REVIEW/QA leaves with merged code; return <code>I348</code> and <code>I372</code>; close 1002 and open a successor; set <code>ZOHO_SPRINT_FILTER</code>.</li>
+<li>Put the untracked work on the board with owners, starting with the web delete-account page.</li>
+<li>A second reader before merge on money and deletion changes; <code>needs: test</code> back on <code>beevia-api</code>'s <code>sync</code>; and find out what the shared <code>vercel-deploy.yml</code> runs before it deploys the dashboard, and pin it to a tag or commit instead of <code>@main</code>.</li>
+<li>Take the Status product decisions (three reports, deleted statuses, the stored key, the reporter's wording).</li>
+<li>Keep pushing local work to a branch as a habit.</li>
+<li>Give the dashboard current work on a board, with Promise as owner, and say who owns its deploy.</li>
+<li>Make the limit checks hold under concurrency; set the monthly limit.</li>
+<li>Make the PIN check reserve its attempt; lengthen repeated locks.</li>
+<li>Add HTTP rate limiting on PIN, OTP, deletion-code and lookup routes beyond the four new ones.</li>
+<li>Handle the account statuses, limit codes, NIN codes, <code>call.ended</code> and Status notices in the app.</li>
+<li>Give the Dependabot queue an owner.</li>
+<li>Run a two-device chat and one deletion end to end, on the app and on the web page.</li>
+<li>Confirm migrations 0055–0059 and the seed in production.</li>
+<li>Check storage logs for the photo hole; backfill uploader metadata.</li>
+<li>Startup check that <code>KYC_RESET_ENABLED</code> and <code>OTP_ECHO</code> are off in production.</li>
+<li>Seed a support role with <code>disputes</code> and <code>help_center</code>; name who is on duty.</li>
+<li>Put the NIN step and support screens on the board.</li>
+<li>Decide the seeded card default and what a card limit is.</li>
+<li>Confirm <code>ANCHOR_POOL_ACCOUNT_ID</code>; one real funding and reveal.</li>
+<li>Record the consent behind each BVN and NIN lookup.</li>
+<li>Take-over fallback metric; merchant payment disputes; the seams.</li>
+<li>One real chat and dispute through the assistant, and decide it on the record.</li>
+<li>Bring the dashboard onto the real contract; default its mock off in production.</li>
+<li>Reopen <code>I380</code> and <code>I384</code>; narrow <code>I381</code>.</li>
+<li>Assign <code>I359</code> and <code>I390</code>.</li>
+<li>Retire <code>GET /cards/{id}/transactions</code>.</li>
+<li>Generate <code>openapi.yaml</code> from the running app and diff it in CI.</li>
+<li>Carried: the biometric option in Chat Send, agent-reply push, <code>I392</code>, blocking on payments, the statement password, 0902's 15 leaves, the iOS ring test, the <code>messages.ref_id</code> index, Firebase key restriction, pre-12 Oct PII in logs, <code>22P02</code> to <code>400</code>, Flutter CI as a required check, production SSH, the §7 tables in <code>api-rfc.md</code>.</li>
+</ol>
+    </section>
+
+    <section class="sec" id="admin">
+      <div class="sec__h"><span class="sec__n">&mdash;</span><h2>Admin dashboard board</h2></div>
+
+<p><strong>Read today, and unchanged.</strong> <code>0901-admin</code> has 12 of 12 items Done (8 leaves + 4 parents).</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Status</th>
+<th style="text-align: right;">9 Dec</th>
+<th style="text-align: right;">10 Dec</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Leaves In progress</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+</tr>
+<tr><th scope="row">Leaves Done</th>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;"><strong>8</strong></td>
+</tr>
+<tr><th scope="row">Parents Done</th>
+<td style="text-align: right;">4 of 4</td>
+<td style="text-align: right;"><strong>4 of 4</strong></td>
+</tr>
+<tr><th scope="row">Board actions since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+</tr>
+<tr><th scope="row">Days since any activity</th>
+<td style="text-align: right;">21.0</td>
+<td style="text-align: right;"><strong>22.0</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The sprint ended 22 Sep and the project lists no other (<code>['0901-admin']</code>), so <strong>the admin dashboard has no open sprint and no open item on its own board.</strong> The deploy workflow added to <code>beevia-admin</code> today has no item here either. Its tracked work sits on the consumer board's 1002 (<code>I348</code> in REVIEW/QA, <code>I349</code> and <code>I351</code> To do, all unassigned). These figures are never added to the main board's.</p>
+    </section>
+
+    <section class="sec" id="method">
+      <div class="sec__h"><span class="sec__n">&mdash;</span><h2>Appendix: method and readiness rubric</h2></div>
+
+<p><strong>Sources.</strong> <strong>All three board exports completed today (about 15:00 UTC), and every audit trail, and every CSV, is identical to the 9 Dec one.</strong> <code>sprint-board-exports/beevia-sprint-board-2026-12-10.csv</code> + <code>beevia-activity-2026-12-10.json</code> (64 items, sprint 08-01, frozen); <code>sprint-board-exports/admin/beevia-admin-sprint-board-2026-12-10.csv</code> + its activity sidecar (12 items, sprint 0901-admin); the read-only scratch export of sprint <strong>1002 (63 items)</strong> in <code>/tmp/beevia-scratch/dec10/1002/</code>. All five repos were read at <code>origin/main</code>, with their remote branches. <code>beevia-api</code>, <code>beevia-admin-api</code> and <code>beevia-db-schema</code> were read through a <code>git archive</code> shadow, because their working trees are still <code>diverged</code>.</p>
+<p><a id="mvp-method"></a></p>
+<h3>MVP readiness: ≈69% (estimate; 68.52, unchanged)</h3>
+<p><strong>Target 2026-09-01 (provisional). The target date passed 100 days ago.</strong> Weights are frozen and there is no methodology change. Scores measure build on <code>main</code>, not acceptance and not correctness. The only merged change today is a deploy workflow in <code>beevia-admin</code>, which no rubric line covers, so no score moves.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">#</th>
+<th scope="col">Capability</th>
+<th style="text-align: right;">Weight</th>
+<th style="text-align: right;">Score</th>
+<th style="text-align: right;">Δ</th>
+<th scope="col">Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">1</th>
+<td>E2EE messaging</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;">0</td>
+<td>No change on <code>main</code>; edit, voice notes and Status are on branches</td>
+</tr>
+<tr><th scope="row">2</th>
+<td>Voice &amp; video calling</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0</td>
+<td><code>call.ended</code> unhandled</td>
+</tr>
+<tr><th scope="row">3</th>
+<td>Message translation</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;">0</td>
+<td><code>StubTranslateAdapter</code> still bound</td>
+</tr>
+<tr><th scope="row">4</th>
+<td>Local KYC tier (BVN)</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0</td>
+<td>Tier limits enforced (#120). Tier 3 and holds unbuilt</td>
+</tr>
+<tr><th scope="row">5</th>
+<td>International KYC tier</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0</td>
+<td>Proposed only</td>
+</tr>
+<tr><th scope="row">6</th>
+<td>Multi-currency wallets</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;">0</td>
+<td><code>activeNgn()</code> unchanged</td>
+</tr>
+<tr><th scope="row">7</th>
+<td>Send / request / receive in chat</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0</td>
+<td>Biometric option still on <code>main</code></td>
+</tr>
+<tr><th scope="row">8</th>
+<td>Cross-currency FX settlement</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0</td>
+<td><code>/fx/*</code> proposed only</td>
+</tr>
+<tr><th scope="row">9</th>
+<td>Virtual cards</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">0.88</td>
+<td style="text-align: right;">0</td>
+<td>Verification model undecided; limits cap funding only</td>
+</tr>
+<tr><th scope="row">10</th>
+<td>Consent management</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0</td>
+<td>No endpoint, record or board item</td>
+</tr>
+<tr><th scope="row">11</th>
+<td>Admin oversight</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0</td>
+<td>Unchanged. The NIN gap (§3.3) is recorded, not rescored. Today's change is a deploy workflow, not a module</td>
+</tr>
+<tr><th scope="row"></th>
+<td><strong>Weighted total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td style="text-align: right;"><strong>68.52</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td><strong>≈69%</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>What this report cannot tell you</h3>
+<ul>
+<li><strong>How many accounts are frozen or about to be, what they hold, and whether there are real users among them at all.</strong></li>
+<li><strong>Whether anyone changed dates in the database, messaged users or decided the outcome in conversation.</strong></li>
+<li><strong>Whether a tool outside these repositories sends reminders.</strong></li>
+<li><strong>Where the delete-account web page lives, whether it is built, and whether production runs migration 0059 and the new routes yet.</strong> Each backend merge deploys on push, so it probably does; the deploy state is not visible.</li>
+<li><strong>What the shared Vercel workflow runs, whether the dashboard has deployed, and what a deploy contains.</strong> The reusable workflow cannot be read from here and no deploy log was seen.</li>
+<li><strong>Which build users are running,</strong> and therefore whether they see the banner.</li>
+<li><strong>How the app, the dashboard or the web page behaves when run.</strong> Everything in §3 is read from code.</li>
+<li><strong>Whether anyone has unpushed work.</strong></li>
+<li><strong>What the tier rules require for a balance held by an unverified account.</strong></li>
+<li><strong>Velocity for any sprint.</strong> Nothing is estimated.</li>
+</ul>
+<h3>Method</h3>
+<p><strong>Pipeline.</strong> The <code>beevia-refresh</code> steps ran in this order:</p>
+<ol>
+<li>Three exports as separate background runs, all exit 0: the main board (step 1a, 64 items, <code>--modified --activity</code>); the admin board (step 1b, with <code>--sprint 0901-admin</code>, 12 items); and a read-only scratch export of 1002 (63 items) in <code>/tmp/beevia-scratch/dec10/1002/</code>. Each sidecar was byte-compared, and each CSV compared row by row after its preamble, with its 9 Dec counterpart: all six are identical. The sprint list of both projects was read through the exporter's "no sprint matches" message (<code>['1002', '0902', '0901', '08-01', '0702', '0701']</code> and <code>['0901-admin']</code>).</li>
+<li>Fast-forward sync (step 2), exit 1. <code>beevia-mobile</code> was already current on <code>main</code>; <code>beevia-admin</code> fast-forwarded by two commits (the one sanctioned write); no branch switch. <code>beevia-api</code>, <code>beevia-admin-api</code> and <code>beevia-db-schema</code> were refused as <code>diverged</code>, unchanged since 8 Sep (each has one local-only commit and is 1 ahead of, and 218, 74 and 116 behind, <code>origin/main</code>).</li>
+<li>Audit (step 3): with the default <code>python3</code> it was not run (no PyYAML); through <code>uv run --no-project --with pyyaml --with markdown</code> against a fresh <code>origin/main</code> shadow (exit 0, no drift); and in-repo (exit 1, the phantom lines from the diverged trees; its <code>SINCE</code> block reports no change).</li>
+<li>Spec reconciliation (step 4): nothing to reconcile, so no spec or RFC was edited. <code>suggestions.md</code> §7.7 gained one update. The new workflow file was read in full and its commit message read.</li>
+<li>Board analysis on today's 1002 export with the 4 Dec copies of 0901 and 0902 (unchanged since; the 4 Dec copies are used for cycle times and the weekly trend).</li>
+<li>Commit counts per repository and person over all remote branches, last-commit dates, the mobile ref list and the three <code>project.pbxproj</code> versions.</li>
+<li>This report and its web edition.</li>
+</ol>
+<p>No subagents were used.</p>
+<p><strong>A note on who appears here.</strong> Only people whose work is tracked have rows. Board administration is done by a non-contributor and is not named.</p>
+<p><strong>Nothing was executed from any sub-repo.</strong> No build, test or package step ran, and no sub-repo file was edited. Nothing was committed, pushed or deployed.</p>
+<p><strong>Files changed this cycle:</strong> this report, <code>web-report/2026-12-10.html</code>, <code>web-report/index.html</code>, <code>suggestions.md</code>, and four new export files (<code>sprint-board-exports/beevia-sprint-board-2026-12-10.csv</code>, <code>beevia-activity-2026-12-10.json</code>, and the two <code>admin/</code> counterparts). The <code>beevia-admin</code> working tree was fast-forwarded by two commits.</p>
+<p><strong>Degraded inputs.</strong></p>
+<ul>
+<li><strong>Three repositories remain unsynced</strong> (<code>diverged</code>). Every backend claim is made against <code>origin/main</code> through the shadow.</li>
+<li><strong><code>ZOHO_SPRINT_FILTER</code> is still <code>08-01</code>,</strong> so the in-repo main export is a frozen closed sprint and all 1002 figures come from a scratch copy outside the repository.</li>
+<li><strong>Step 1b needs <code>--sprint 0901-admin</code>,</strong> which the skill's command omits.</li>
+<li><strong>The default <code>python3</code> has no PyYAML,</strong> so <code>audit.py</code> needs <code>uv run --no-project --with pyyaml --with markdown</code>.</li>
+<li><strong>The export's "Epic … FIELD_MAP gap" warning appeared.</strong> It is a known sampling artefact.</li>
+<li><strong>The shared <code>vercel-deploy.yml</code> in the organisation's <code>.github</code> repository cannot be read</strong> (HTTP 404 through <code>gh</code>).</li>
+<li><strong>GitHub reviews, settings, CI results, build uploads, deploy state and the production database cannot be seen from here.</strong></li>
+<li><strong>The item-to-code mapping for the 24 REVIEW/QA leaves is carried</strong> (backend from 11 Nov, mobile from 10 Nov).</li>
+</ul>
+    </section>
+
+  </main>
+</div>
+
+<footer class="foot">
+  <span class="barcode barcode--lg" aria-hidden="true"></span>
+  <span>Beevia project status &middot; 2026-12-10 &middot; the dashboard now deploys on push; nothing on a board moved; the freeze is still undecided</span>
+  <span><a href="index.html">All frames</a></span>
+</footer>
+
+<script src="ui.js"></script>
+</body>
+</html>
