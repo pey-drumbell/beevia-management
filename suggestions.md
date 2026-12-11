@@ -430,6 +430,8 @@ Not built: dispute messaging (`BVA-I344`, `I343`'s thread), the open-dispute cou
 
 **Update 2026-11-17: points 1–4 are written on a branch, not on `main`.** `beevia-mobile` `feat-forget-pin-fixes` gained `d55630e` (17 Nov 05:51 UTC, 47 files). It adds an edit action (text only, the sender's own, a 15-minute window), `message.edit` with `{requestId, messageId, envelopes}`, which matches `wsEditMessageSchema`, and a `message.edited` handler. Catch-up now applies each `changes` entry (`ChatEvents.applyChange`: edited, deleted, updated), and `deleted_for` is read as the string the server sends. Edit envelopes go through the same builder as a send, which answers point 4 as far as reading can tell. Two notes for the review. The client hard-codes the 15-minute window, but the server reads `MESSAGE_EDIT_WINDOW_MINUTES`, so changing that setting alone would make the two disagree. And none of this reaches users until the branch is merged: it has no pull request. Read, not run.
 
+**Update 2026-12-11: points 1 to 3 are closed on `main`.** `beevia-mobile` #73 merged the work above. The edit action, `message.edit`, the `message.edited` handler, catch-up `changes` (`conversation_provider.dart` → `ChatEvents.applyChange`) and `deleted_for` read as a string are on `main`, so a phone that was offline when a message was deleted now removes it on catch-up. Read, not run on two devices. The 15-minute edit window is still a constant in the client (`chat_details.dart:185`) while the server reads `MESSAGE_EDIT_WINDOW_MINUTES`.
+
 ### 4.21 Status: a whole feature in one morning, and what stands between it and a safe launch (2026-11-23)
 
 `beevia-api` #115 and #118, `beevia-admin-api` #33, `beevia-db-schema` #39 (`api-rfc.md` §5.29, `admin-api-rfc.md` §3.18 and §5.1c). From reading the code; nothing was run. The design is careful in several places worth keeping: the audience is fixed at posting, every read re-checks blocks and hides, the report key is verified against the stored ciphertext, a mute sends no event, and the strict close body was fixed with a test the same hour. The points below are what reading found beyond that.
@@ -523,6 +525,16 @@ Whether production's `kyc_grace_until` values were changed by hand, and how many
 29. **A viewed video is written decrypted to the temp directory** (`status_<id>.mp4`), and nothing deletes it short of the account wipe. Delete it when the viewer closes or the status expires.
 30. **Nothing in the app handles an account that was suspended or restricted.** No listener for `account.status`, no reference to any `account_*` code, and the interceptor acts only on `401`. A suspended user would stay on the signed-in screens with every call failing (inferred). The app has no notices list, no appeal and no `status.notice` handler either, so a poster whose status is removed cannot learn why or appeal from the app.
 31. **`pro_video_editor` was added to `pubspec.yaml` with no change to `ios/Podfile.lock`.** Whether the branch builds on iOS as committed was not tested.
+
+**Update 2026-12-11: the app's screens are on `main` (`beevia-mobile` #73), with points 26 to 31 mostly as written.** Checked on `7bd7047`:
+
+- **Point 26 stands.** `account_deletion.dart` still sends `not_using` and `different_app`; the server's enum has `no_longer_using` and `using_another_app` (`beevia-db-schema` `account-deletions.ts`). Blockers without readable text are still dropped.
+- **Points 27 and 28 stand.** Step 1 still lists "Your chats and messages", and the report screen still says only that the status "will be sent to Beevia for review".
+- **Point 29 stands, narrowed.** A viewed video is still written decrypted to `status_<id>.mp4` (`status_provider.dart`) and nothing removes it when the viewer closes. The account wipe clears the temp directory.
+- **Point 30 stands.** No `account.status` listener and no `account_*` code anywhere in `lib/`.
+- **Point 31 was not tested.** `ios/Podfile.lock` still has no `pro_video_editor` entry; it may be resolved through Swift Package Manager. `main.yml` builds iOS on push, and its result is not visible from here.
+- **Points 6 to 8 are no longer ahead of the client.** `DELETE /users/me` still asks for the code only, and the screens that call it are now on `main`.
+- **§4.21's "before any client ships Status" list is now due.** The client is merged: name who reviews, close or sweep unreviewed cases, fix the evidence content type, cap open uploads.
 
 ## 5. Maintainability
 
@@ -668,6 +680,10 @@ The same commit added `openapi-schema.spec.ts`, which builds the document the wa
 The remaining gap, and it is small: **the new spec builds the document but does not compare it to the committed `openapi.yaml`.** That is the other half of §5.4, and the boot check has now paid for the infrastructure it needs — the document is already constructed in a test. Diffing it against the committed file, and failing on a difference, is a few more lines in a file that already exists and would close the contract-drift class §5.4 has been arguing for since 3 September.
 
 **A second, narrower lesson for the upgrade itself.** Nest 12 runs global guards for gateway handlers as well as HTTP routes, which Nest 11 did not. `JwtAuthGuard` read `switchToHttp().getRequest().headers.authorization` unconditionally, so every WebSocket message threw a `TypeError` before its handler ran and the chat e2e suites hung on events that were never coming. The fix stands the guard aside for non-HTTP contexts, which is correct rather than a relaxation: the socket is authenticated on its handshake by `WsPrincipalService`, and `handleConnection` calls `socket.disconnect(true)` when that fails — verified at `messaging.gateway.ts:156`. Per-message re-authentication was not happening on Nest 11 either, because the guard never ran there. Worth recording because "a guard now runs where it did not before" is exactly the kind of major-version change that is safer to find in a test than in an incident, and this one was found by a hanging suite rather than by reading the changelog.
+
+### 5.19 Android has no release signing and its version has not moved (2026-12-11)
+
+`beevia-mobile` `main` at `7bd7047`: `android/app/build.gradle:53` signs the release build with `signingConfigs.debug`, and `pubspec.yaml` is `1.0.1+2`, which Android takes as `versionName` and `versionCode`. iOS is at 1.1.7 build 16, set in `project.pbxproj`. `flutter-ci.yml` says the APK it uploads is built this way "until real release signing is set up". Google Play does not accept a debug-signed build, and the web delete-account page (§4.22, 9 Dec) was written for a Play listing. This is not new; it had not been recorded. A build signed and versioned outside this repository would not show here.
 
 ## 6. Product-facing gaps
 
@@ -865,6 +881,8 @@ Until then: either hide the biometric option outside mock mode, or keep the PIN 
 
 **Update 2026-10-01: it is on `main` now.** `update-fixes` merged as `beevia-mobile` PR #42 (`d51e3d1`, 30 Sep 15:45 UTC). `requestBiometricStepUpToken()` is at `wallet_service.dart:78` on `main`, and the server's `stepUpSchema` is still `z.object({ pin })` (`auth.dto.ts:77`). Every biometric press on a money sheet will fail against the real API, including the new escrowed chat send. The PIN path works. Hiding the biometric option outside mock mode is still the one-line interim fix.
 
+**Update 2026-12-11: gated, not fixed.** `beevia-mobile` #73 (`7bd7047`) shows "Use Biometrics" only when the account's `biometrics_enabled` is true (`showBiometricsOption`, `user_provider.dart`). The server's `stepUpSchema` on `origin/main` is still `z.object({ pin })`, so for anyone who switched biometrics on at PIN creation the button still fails against the real API. The PIN path works. Read from both sides; not run.
+
 ### 5.12 A merge to `beevia-mobile` `main` committed unresolved conflict markers, and `pubspec.yaml` no longer parses (2026-10-01)
 
 `update-fixes` was brought up to date with `main` by `21e042e` ("resolved some conflicts", 30 Sep 15:43 UTC) and merged as PR #42 77 seconds later. That commit left raw `<<<<<<< HEAD` / `=======` / `>>>>>>>` blocks in three files that are now on `main`:
@@ -1042,3 +1060,4 @@ The line is the same on `main` and on both feature branches. The test beside it 
 19. **§5.18 and the §4.22 update** — the NIN date has passed: find out how many accounts are at Tier 0 with a balance, decide whether withdrawal stays open, and make chat show the server's sentence (one line). Added 2026-12-07.
 20. **§4.22, update of 2026-12-08** — warn people before their date, not only inside the app, and let the admin console show NIN status and the grace date so support can see why an account is frozen. Added 2026-12-08.
 21. **§4.22, update of 2026-12-09** — before the web page goes live: put the PIN on the app's `DELETE /users/me` as the web path now has it (point 6), make the code check atomic (7), and decide whether a public "no account with this number" answer is acceptable. Added 2026-12-09.
+22. **§4.22 and §4.21, updates of 2026-12-11** — the screens are on `main`: fix the two reason values and the blocker shape, handle a suspended account, put the PIN back on `DELETE /users/me`, and name who reviews Status reports. Added 2026-12-11.

@@ -967,6 +967,16 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 - **Not changed.** There is still no general HTTP rate limiter (§5.30). The code is still the shared `OtpService`, so the parallel-guess shape in `suggestions.md` §4.22.7 applies to the web path too. `OTP_ECHO` echoes `dev_otp` from `start`. The page's origin must be added to `CORS_ORIGIN`; whether it has been is not visible from the code.
 - **Client.** None. The page is a separate web front end that is not in any of the five repositories, and `beevia-mobile` `main` still calls no deletion route.
 
+### 5.32 The app on `main` now calls what the last month shipped (2026-12-11)
+
+**What merged.** `beevia-mobile` #73 (`7bd7047`, 11 Dec 07:50 UTC) brings both feature branches to `main`: six commits from 11 Nov to 9 Dec, 184 files. No server route changed, so the surface stays at 192 operations. Read from the code; nothing was built or run.
+
+- **Now called from `main`.** The three `/auth/pin/reset` routes (§5.26), `message.edit` / `message.edited` and the catch-up `changes` (§5.28), `POST /calls/{id}/ringing` and `call.ringing`, the `/statuses` routes except the notice and appeal ones (§5.29, §5.30), and the three app deletion routes (§5.30). `deleted_for` is now read as the string the server sends.
+- **This replaces** the "on a branch" and "no client" statements in §5.26, §5.29 and §5.30, which are left as written for their dates.
+- **Still not handled on `main`.** The `account.status` event, the `account_*`, `kyc_required` and limit codes by name, `/statuses/notices` and the appeal, and the `call.ended` push.
+- **Still disagreeing.** The delete-account screens send two reason values the server does not accept (`not_using`, `different_app`) and read blockers in a shape it does not send (`suggestions.md` §4.22, point 26). The biometric step-up is now offered only to accounts with `biometrics_enabled`, and the server still takes only a PIN (§5.11 of `suggestions.md`).
+- **Not part of this.** The web delete-account page (§5.31) still has no front end in these repositories.
+
 ### 6.8 Chat, Calls, Attachments, Translate, Notifications, Activity, Statements, Help & Support, Disputes, Webhooks
 
 | | Method | Path | Auth | Status |
