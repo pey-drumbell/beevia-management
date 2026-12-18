@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beevia — Project Status — 18 Dec 2026</title>
+<meta name="description" content="A backend hardening day: eight PRs merged across beevia-api, beevia-admin-api and beevia-db-schema (v0.0.63). No route added or removed (192 / 93), nine operations changed contract and both OpenAPI files were corrected. The dashboard&#x27;s chat-report All tab now shows only pending reports; production migrations 0060 and 0061 run by automation. No board action in 37 days; MVP estimate 68.98, unchanged.">
+<meta name="color-scheme" content="dark">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!--
+  DIRECTION CONTRACT · seed 6c4a0ed0 (carried forward unchanged)
+  THESIS: A status report whose subject is the disagreement between its sources.
+  STORY: One morning of backend hardening: eight PRs, nine changed contracts, no new route.
+  The boards, the mobile merge's known faults and the undecided NIN freeze are where Thursday left them.
+-->
+
+<div class="topbar">
+    <div class="topbar__mark">
+      <span class="barcode" aria-hidden="true"></span>
+      <span class="topbar__wordmark">Beevia</span>
+    </div>
+    <nav class="topbar__nav label" aria-label="Report">
+      <a href="index.html">Archive</a>
+      <a href="#overview">Overview</a>
+      <a href="#s3"><span>Code</span></a>
+      <a href="#s8"><span>This week</span></a>
+      <a href="#method">Method</a>
+    </nav>
+</div>
+
+<header class="masthead">
+  <div class="field">
+    <div class="field__rail field__rail--l">
+      <dl>
+        <dt>Sprints open</dt>
+        <dd>1002 &middot; 21 Oct &rarr; 5 Nov &middot; ended forty-three days ago, day 59</dd>
+        <dt>1002 leaves</dt>
+        <dd>1 To do &middot; 2 In progress &middot; 33 QA &middot; 0 Blocked &middot; 8 Done</dd>
+        <dt>Route drift</dt>
+        <dd>0 drift &middot; 192 / 93 &middot; 9 contracts changed</dd>
+        <dt>Window</dt>
+        <dd>1 day &middot; code and boards</dd>
+      </dl>
+    </div>
+
+    <div class="field__stage">
+      <div class="field__title">
+        <h1>Project<br>Status</h1>
+      </div>
+      <div class="field__meta num">
+        <span>2026-12-18</span>
+        <span>8 backend PRs &middot; schema v0.0.63 &middot; no board action &middot; known faults still on main</span>
+        <span>21 Oct&ndash;5 Nov</span>
+        <span>api 128c183 &middot; admin-api 5e8bd5e &middot; db-schema v0.0.63 &middot; admin c189638 &middot; mobile main 7bd7047 &middot; feat-captions 5e49080</span>
+      </div>
+    </div>
+
+    <div class="field__rail field__rail--r">
+      <dl>
+        <dt>Last code change</dt>
+        <dd>#128&ndash;#130, #36&ndash;#38, #43&ndash;#44 &middot; 18 Dec &middot; mobile main still #73 (11 Dec)</dd>
+        <dt>Before release</dt>
+        <dd>delete-account values &middot; Status reviewer &middot; suspended accounts &middot; dashboard All tab &middot; migration check</dd>
+        <dt>Board actions, all boards</dt>
+        <dd>0 &middot; 1002 last touched 11 Nov</dd>
+        <dt>17 Dec recommendations met</dt>
+        <dd>0 of 18 newly</dd>
+      </dl>
+    </div>
+  </div>
+</header>
+
+<section class="mvp" aria-label="MVP readiness estimate">
+  <div class="mvp__head">
+    <span class="mvp__label label">MVP readiness &mdash; estimate</span>
+    <span class="mvp__pct num">&asymp;69%</span>
+    <span class="mvp__meta num">target 2026-09-01 &middot; provisional &middot; 108 days past</span>
+  </div>
+  <div class="mvp__bar" role="img" aria-label="Weighted capability bar: roughly 69 percent built, 68.98, unchanged. Backend hardening on 18 Dec adds no capability. Live call captions are on a branch and are not scored. E2EE messaging 0.92; voice and video calling 0.94; message translation 0.60; local KYC 0.95; multi-currency wallets 0.85; send-request-receive 0.92; virtual cards 0.88; admin oversight 0.97. International KYC, cross-currency FX and consent management remain at zero. Scores measure built code, not acceptance.">
+    <span class="mvp__seg" style="flex:15" title="E2EE messaging — 0.92"><i style="width:92%"></i></span>
+    <span class="mvp__seg" style="flex:8" title="Voice &amp; video calling — 0.94"><i style="width:94%"></i></span>
+    <span class="mvp__seg" style="flex:7" title="Message translation — 0.60"><i style="width:60%"></i></span>
+    <span class="mvp__seg" style="flex:8" title="Local KYC tier (BVN) — 0.95"><i style="width:95%"></i></span>
+    <span class="mvp__seg" style="flex:6" title="International KYC tier — 0"></span>
+    <span class="mvp__seg" style="flex:12" title="Multi-currency wallets — 0.85"><i style="width:85%"></i></span>
+    <span class="mvp__seg" style="flex:12" title="Send / request / receive — 0.92"><i style="width:92%"></i></span>
+    <span class="mvp__seg" style="flex:12" title="Cross-currency FX — 0"></span>
+    <span class="mvp__seg" style="flex:10" title="Virtual cards — 0.88"><i style="width:88%"></i></span>
+    <span class="mvp__seg" style="flex:4" title="Consent management — 0"></span>
+    <span class="mvp__seg" style="flex:6" title="Admin oversight — 0.97"><i style="width:97%"></i></span>
+  </div>
+  <p class="mvp__read"><strong>68.98, unchanged.</strong> Eight backend PRs landed on 18 Dec, but they harden routes that already scored and add no capability; mobile <code>main</code> has not moved since 11 Dec. International KYC, cross-currency FX and consent management are still empty. Segment width = weight &middot; fill = build evidence, <em>not</em> board status. <a href="#mvp-method">Method and capability table</a>.</p>
+</section>
+
+<div class="shell">
+  <nav class="contents label" aria-label="Contents">
+    Contents
+    <ol>
+      <li><a href="#overview"><span>00</span> Quick overview</a></li>
+      <li><a href="#s1"><span>01</span> Board movement</a></li>
+      <li><a href="#s2"><span>02</span> Sprint 1002: review vs code</a></li>
+      <li><a href="#s3"><span>03</span> Code and surface</a></li>
+      <li><a href="#s4"><span>04</span> Risks</a></li>
+      <li><a href="#s5"><span>05</span> PRD gap</a></li>
+      <li><a href="#s6"><span>06</span> Team performance</a></li>
+      <li><a href="#s7"><span>07</span> Previous recommendations</a></li>
+      <li><a href="#s8"><span>08</span> What I would do this week</a></li>
+      <li><a href="#admin"><span>&mdash;</span> Admin dashboard board</a></li>
+      <li><a href="#method"><span>&mdash;</span> Method</a></li>
+    </ol>
+  </nav>
+
+  <main class="doc">
+    <section class="sec" id="overview">
+      <div class="sec__h"><span class="sec__n">00</span><h2>Quick overview</h2></div>
+
+<div class="invert" style="margin-bottom:var(--s-6)"><p class="lede"><strong>The backend moved today, and what changed is mostly invisible to the route count: Ayomikun merged eight pull requests in about three hours (<code>beevia-api</code> #128 to #130, <code>beevia-admin-api</code> #36 to #38, <code>beevia-db-schema</code> #43 and #44; schema now v0.0.63). They are hardening and performance work: database indexes and pool limits, a cursor on the admin users and wallets lists, fixes to payouts, OTP sending, push tokens and stuck statements, and a comment clean-up across about 330 files. No route was added or removed (192 / 93, clean audit), but nine operations changed contract, so I corrected both OpenAPI files. One change reaches a screen: the dashboard's chat-report "All" tab sends no filter, and the API now reads that as "pending". No board moved (37 days), mobile <code>main</code> is where it was on 11 Dec, and the captions branch has no new commit. MVP estimate unchanged at 68.98 (≈69%): hardening is not a new capability.</strong></p></div>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th style="text-align: right;">17 Dec</th>
+<th style="text-align: right;">18 Dec</th>
+<th scope="col">Δ</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Person-authored commits on any remote branch, since the previous export</th>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;"><strong>17</strong></td>
+<td>all <code>Phoenixdadhev</code>, all on <code>main</code> through eight PRs (<code>beevia-api</code> 9, <code>beevia-admin-api</code> 5, <code>beevia-db-schema</code> 3), between 09:41 and 11:18 UTC; 0 on <code>beevia-mobile</code></td>
+</tr>
+<tr><th scope="row">Release-bot commits since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>2</strong></td>
+<td><code>beevia-db-schema</code> v0.0.62 and v0.0.63</td>
+</tr>
+<tr><th scope="row">Pull requests merged since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>8</strong></td>
+<td><code>beevia-api</code> #128 to #130, <code>beevia-admin-api</code> #36 to #38, <code>beevia-db-schema</code> #43 and #44; merged between 09:54 and 12:48 UTC</td>
+</tr>
+<tr><th scope="row">Dependabot commits since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>the eight Dependabot branches are all still open</td>
+</tr>
+<tr><th scope="row"><code>beevia-mobile</code> days since <code>main</code> moved</th>
+<td style="text-align: right;">6.3</td>
+<td style="text-align: right;"><strong>7.3</strong></td>
+<td>#73, 11 Dec 07:50 UTC</td>
+</tr>
+<tr><th scope="row">Person-authored commits (non-merge), last 7 days</th>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;"><strong>19</strong></td>
+<td>Ayomikun 17 (all today), David 2 (<code>feat-captions</code>, 16 and 17 Dec)</td>
+</tr>
+<tr><th scope="row">Operations whose contract changed, with the route count unchanged</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>9</strong></td>
+<td>4 consumer, 5 admin (§3.8); both OpenAPI files corrected today</td>
+</tr>
+<tr><th scope="row">Version on <code>main</code>: iOS / Android</th>
+<td style="text-align: right;">1.1.7 (16) / 1.0.1+2</td>
+<td style="text-align: right;"><strong>1.1.7 (16) / 1.0.1+2</strong></td>
+<td>unchanged</td>
+</tr>
+<tr><th scope="row"><code>beevia-db-schema</code> released / pinned by <code>beevia-api</code> / by <code>beevia-admin-api</code></th>
+<td style="text-align: right;">0.0.61 / 0.0.61 / 0.0.59</td>
+<td style="text-align: right;"><strong>0.0.63 / 0.0.61 / 0.0.59</strong></td>
+<td>the pool limits and timeouts (0.0.62) reach neither service until it moves its pin</td>
+</tr>
+<tr><th scope="row">Delete-account reason values the server rejects</th>
+<td style="text-align: right;">2 (on <code>main</code>)</td>
+<td style="text-align: right;"><strong>2 (on <code>main</code>)</strong></td>
+<td><code>not_using</code>, <code>different_app</code></td>
+</tr>
+<tr><th scope="row">App handling of a suspended or restricted account</th>
+<td style="text-align: right;">none</td>
+<td style="text-align: right;"><strong>none</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Recorded decision on what a lapsed (no-NIN) account may do</th>
+<td style="text-align: right;">none</td>
+<td style="text-align: right;"><strong>none</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Chat shows the error code on a refused payment</th>
+<td style="text-align: right;">yes</td>
+<td style="text-align: right;"><strong>yes</strong></td>
+<td><code>payment_events.dart:42</code> unchanged</td>
+</tr>
+<tr><th scope="row">Dashboard chat-report "All" tab shows every report</th>
+<td style="text-align: right;">yes</td>
+<td style="text-align: right;"><strong>no, once the API change is live</strong></td>
+<td>it sends no <code>status</code>; the API now reads that as <code>pending</code> (§3.8)</td>
+</tr>
+<tr><th scope="row">Board actions on 1002 since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>last action 11 Nov 06:53 UTC, <strong>37.3 days</strong> ago</td>
+</tr>
+<tr><th scope="row">Board actions on 0901-admin since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>last action 18 Nov 15:03 UTC, 30.0 days ago</td>
+</tr>
+<tr><th scope="row">Sprint 1002 leaves To do / In progress / REVIEW/QA / BLOCKED / Done</th>
+<td style="text-align: right;">1 / 2 / 33 / 0 / 8</td>
+<td style="text-align: right;"><strong>1 / 2 / 33 / 0 / 8</strong></td>
+<td>no change since 11 Nov</td>
+</tr>
+<tr><th scope="row">Transitions into REVIEW/QA, last 7 days (leaves)</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Items that left REVIEW/QA on 1002, ever</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">1002 REVIEW/QA leaves with matching <strong>merged</strong> code</th>
+<td style="text-align: right;">24 of 33</td>
+<td style="text-align: right;"><strong>24 of 33</strong></td>
+<td>carried</td>
+</tr>
+<tr><th scope="row">API surface (consumer / admin)</th>
+<td style="text-align: right;">192 / 93</td>
+<td style="text-align: right;"><strong>192 / 93</strong></td>
+<td>no route added or removed</td>
+</tr>
+<tr><th scope="row">Proposed operations (consumer / admin)</th>
+<td style="text-align: right;">32 / 18</td>
+<td style="text-align: right;"><strong>32 / 18</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">Dependabot branches on the <code>beevia-mobile</code> remote</th>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;"><strong>8</strong></td>
+<td>unchanged</td>
+</tr>
+<tr><th scope="row">Repos that deploy production on push with no test gate visible</th>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;"><strong>4</strong></td>
+<td>no workflow file changed</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin</code> days since a commit by its owner</th>
+<td style="text-align: right;">48.0</td>
+<td style="text-align: right;"><strong>49.0</strong></td>
+<td><code>64304ef</code>, 30 Oct</td>
+</tr>
+<tr><th scope="row">Estimation points set (1002)</th>
+<td style="text-align: right;">0/63</td>
+<td style="text-align: right;"><strong>0/63</strong></td>
+<td></td>
+</tr>
+<tr><th scope="row">MVP readiness (estimate)</th>
+<td style="text-align: right;">≈69% (68.98)</td>
+<td style="text-align: right;"><strong>≈69%</strong> (68.98)</td>
+<td><strong>0</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Read this as a backend day.</strong> Nothing outside the three backend repositories changed: mobile <code>main</code>, <code>beevia-admin</code>, every board and the captions branch are as they were on 17 Dec. The backend work is read from its diffs and commit messages against <code>origin/main</code>; nothing was built, run or tested, and the tests the pull requests say they add are not visible from here. A day with no commits to <code>main</code> elsewhere does not mean nobody worked: anything unpushed or untracked is invisible from here.</p>
+<p><strong>Team, at a glance:</strong></p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Person</th>
+<th scope="col">Owns</th>
+<th scope="col">Board leaves</th>
+<th style="text-align: right;">Submissions (7d)</th>
+<th scope="col">Median cycle</th>
+<th scope="col">Open WIP</th>
+<th style="text-align: right;">Commits (7d)</th>
+<th scope="col">Flag</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Ayomikun Araoye</th>
+<td>backend + admin API</td>
+<td><strong>1002: 18</strong> (16 REVIEW/QA, 2 Done) · <code>I392</code> shared · 0901-admin: 4, all Done</td>
+<td style="text-align: right;"><strong>0</strong> (last own: <code>I362</code>, 11 Nov, 37.3 d)</td>
+<td>1.48 d (n=22)</td>
+<td>none</td>
+<td style="text-align: right;"><strong>17</strong>, all on 18 Dec 09:41 to 11:18 UTC, under <code>Phoenixdadhev</code></td>
+<td>Eight PRs merged in about three hours, each by the author's other git identity (inferred). None of it is on a board. 16 leaves still waiting for review</td>
+</tr>
+<tr><th scope="row">David Samuel</th>
+<td>mobile</td>
+<td><strong>1002: 16</strong> (1 To do, 2 In progress, 11 REVIEW/QA, 2 Done) · <code>I392</code> shared</td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td>0.99 d (n=36)</td>
+<td>2: <code>I331</code> (<strong>57.2 d</strong>), <code>I361</code> (45.3 d). Both have code on <code>main</code></td>
+<td style="text-align: right;"><strong>2</strong>, both on <code>feat-captions</code> (16 and 17 Dec), under <code>Davidtariq96</code></td>
+<td>Nothing new today. Captions are on a branch and on no board</td>
+</tr>
+<tr><th scope="row">Philip Chidera</th>
+<td>design</td>
+<td><strong>1002: 7</strong> (4 REVIEW/QA, 3 Done) · <code>I392</code> shared (Done)</td>
+<td style="text-align: right;">0</td>
+<td>0.89 d (n=3)</td>
+<td>none</td>
+<td style="text-align: right;">n/a</td>
+<td>No board action in 46.0 days</td>
+</tr>
+<tr><th scope="row">Promise Udo</th>
+<td>admin dashboard</td>
+<td>0901-admin: 4, all Done · <strong>1002: 0</strong></td>
+<td style="text-align: right;">0</td>
+<td>n/a</td>
+<td>none</td>
+<td style="text-align: right;"><strong>0</strong> (<code>beevia-admin</code>, last 30 Oct)</td>
+<td>No commit in 49.0 days; no item open on any board. Today's API change needs a one-line dashboard fix (§3.8)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>The four questions for standup:</strong> (1) <strong>Who reviews Status reports, starting now?</strong> The client is on <code>main</code>, and only Super Admin holds the permission; the dashboard has no screens for it. (2) <strong>Did the <code>beevia-db-schema</code> v0.0.62 release migrate production cleanly?</strong> It adds 26 plain indexes and an extension, and the sync runs by itself (§3.8); whether it succeeded is not visible from here. (3) <strong>Which build do testers get from <code>7bd7047</code>, did its CI pass, and has anyone run it against the real server?</strong> Still not visible, asked since 11 Dec. (4) <strong>How many accounts are frozen for lack of a NIN?</strong> One read-only query answers it (§3.5); it has been asked since 7 Dec and no answer is recorded.</p>
+<p><strong>The three things worth knowing:</strong></p>
+<div class="stack">
+  <div class="finding"><div class="finding__n num">1</div><div><p><strong>A backend hardening day, with nine changed contracts and no new route.</strong> Eight PRs: people search now needs three characters; admin users and wallets lists page by cursor and cap page numbers at 500; the status-case, appeal and chat-report queues default to open work; a payout Anchor accepts without a transfer id is no longer refunded automatically (it stays pending with a critical alert); a dead push token no longer wipes an iPhone's call-ringing token; stuck statement requests are closed after 30 minutes; OTPs are sent outside the database transaction. Both OpenAPI files, the admin RFC and <code>suggestions.md</code> were updated (§3.6, §3.8).</p></div></div>
+  <div class="finding"><div class="finding__n num">2</div><div><p><strong>Two things need someone to look.</strong> The dashboard's chat-report "All" tab now shows only pending reports once the API change is live: <code>reports-queue.tsx:43</code> sends no <code>status</code> for "All", and the API reads a missing one as <code>pending</code>. And <code>beevia-db-schema</code>'s release migrates the production database by itself: 0060 and 0061 add 26 plain <code>CREATE INDEX</code> statements (not concurrent, so each blocks writes to its table while it builds) and <code>CREATE EXTENSION pg_trgm</code>. Both are read from code, not run.</p></div></div>
+  <div class="finding"><div class="finding__n num">3</div><div><p><strong>Everything else is where 17 Dec left it.</strong> The delete-account screens still send two reason values the server rejects, the app still has no handling for a suspended account, no Status reviewer is recorded, no board moved for 37 days, and accounts without a NIN keep lapsing with no recorded decision. Nothing today closes any of these, and today's eight PRs, like the 11 Dec merge, are on no board.</p></div></div>
+</div>
+<p><strong>If you read nothing else:</strong> send <code>status=all</code> from the dashboard's "All" tab, check the <code>v0.0.62</code> migration run, and before the mobile build reaches anyone outside the team fix the two reason values, name a Status reviewer and run the NIN query.</p>
+    </section>
+
+    <section class="sec" id="s1">
+      <div class="sec__h"><span class="sec__n">01</span><h2>Board movement</h2></div>
+
+<h3>1.1 All three boards read; none moved</h3>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Board</th>
+<th style="text-align: right;">Items</th>
+<th scope="col">Last action</th>
+<th scope="col">Since the 17 Dec export</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">1002 (live, scratch export)</th>
+<td style="text-align: right;">63 (44 leaves + 19 parents)</td>
+<td>11 Nov 06:53 UTC, 37.3 days ago</td>
+<td><strong>0 actions.</strong> Sidecar byte-identical; CSV rows identical</td>
+</tr>
+<tr><th scope="row">0901-admin</th>
+<td style="text-align: right;">12 (8 leaves + 4 parents), all Done</td>
+<td>18 Nov 15:03 UTC, 30.0 days ago</td>
+<td><strong>0 actions.</strong> Same comparison, same result</td>
+</tr>
+<tr><th scope="row">08-01 (the in-repo main export)</th>
+<td style="text-align: right;">64 (41 leaves + 23 parents), all Done</td>
+<td>3 Sep</td>
+<td><strong>0 actions.</strong> The audit's <code>SINCE</code> block reports "no net change; 0 left review, 0 newly done, 0 entered review"</td>
+</tr>
+<tr><th scope="row">0902, 0901</th>
+<td style="text-align: right;">closed</td>
+<td>21 Oct, 30 Sep</td>
+<td>not re-exported; the 4 Dec copies (re-made on 16 Dec) were used for cycle times</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Zoho's sprint list, read after the exports, is <code>['1002', '0902', '0901', '08-01', '0702', '0701']</code> for Beevia and <code>['0901-admin']</code> for the admin project: <strong>no successor to 1002.</strong> <code>ZOHO_SPRINT_FILTER</code> still points at 08-01.</p>
+<h3>1.2 Forty-three days past 1002's end</h3>
+<p>36 of its 44 leaves are not Done: 33 in REVIEW/QA, 2 In progress (<code>I331</code>, <code>I361</code>) and 1 To do (<code>I373</code>, card spending in the app; #73 adds nothing that covers it). Status, account deletion, tier enforcement, message edit, voice notes, Forgot PIN, the 11 Dec merge, the new captions branch and today's backend work are on no board.</p>
+    </section>
+
+    <section class="sec" id="s2">
+      <div class="sec__h"><span class="sec__n">02</span><h2>Sprint 1002: what is in review, and whether the code exists</h2></div>
+
+<p>Unchanged since 11 Nov. Backend code moved today, but none of it is described by a 1002 item, and I did not re-derive the mapping: it is carried from 4 Dec. Mobile <code>main</code> has not moved since 11 Dec.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">REVIEW/QA leaves (33)</th>
+<th style="text-align: right;">Count</th>
+<th scope="col">Items</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Backend, matching merged code</th>
+<td style="text-align: right;">12</td>
+<td><code>I366</code>, <code>I335</code>, <code>I338</code>, <code>I341</code>, <code>I332</code>, <code>I344</code>, <code>I347</code>, <code>I350</code>, <code>I352</code>, <code>I387</code>, <code>I391</code>, <code>I362</code></td>
+</tr>
+<tr><th scope="row">Mobile, matching merged code</th>
+<td style="text-align: right;">12</td>
+<td><code>I334</code>, <code>I337</code>, <code>I340</code>, <code>I343</code>, <code>I346</code>, <code>I354</code>, <code>I357</code>, <code>I365</code>, <code>I369</code>, <code>I376</code>, <code>I390</code>, <code>I386</code></td>
+</tr>
+<tr><th scope="row">Backend, already existed or no identifiable change</th>
+<td style="text-align: right;">3</td>
+<td><code>I370</code>, <code>I377</code>, <code>I358</code></td>
+</tr>
+<tr><th scope="row">Moved to review, no matching code</th>
+<td style="text-align: right;">2</td>
+<td><code>I348</code> (dashboard screen is mock only), <code>I372</code> (no code, not buildable as written)</td>
+</tr>
+<tr><th scope="row">Design</th>
+<td style="text-align: right;">4</td>
+<td><code>I364</code>, <code>I368</code>, <code>I375</code>, <code>I389</code> (design files are not in git)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>I380</code>, <code>I384</code> and part of <code>I381</code> are Done without matching merged code. <code>I390</code> and <code>I359</code> are still unassigned.</p>
+    </section>
+
+    <section class="sec" id="s3">
+      <div class="sec__h"><span class="sec__n">03</span><h2>Code, API surface and the merge</h2></div>
+
+<p><strong>Three backend repositories moved; the rest did not.</strong> After a fresh <code>fetch</code>, <code>beevia-mobile</code>, <code>beevia-admin</code> and the captions branch are at the SHAs recorded on 17 Dec. <code>beevia-api</code>, <code>beevia-admin-api</code> and <code>beevia-db-schema</code> each took pull requests today (§3.8). Against a fresh <code>git archive</code> shadow of <code>origin/main</code> the audit's first run reported 192 routes in code and 192 in <code>openapi.yaml</code>, 93 and 93 in <code>openapi.admin.yaml</code>, proposed 32 / 18, all four specs healthy, exit 0. <strong>A route count cannot see a changed contract:</strong> nine operations changed, I corrected both spec files by hand, and the audit then ran again clean.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Repo</th>
+<th scope="col"><code>origin/main</code></th>
+<th scope="col">Since 17 Dec</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>beevia-api</code></th>
+<td><code>128c183</code> (#130)</td>
+<td><strong>3 PRs</strong> (#128 to #130), 9 commits; was <code>dc5767d</code></td>
+</tr>
+<tr><th scope="row"><code>beevia-admin-api</code></th>
+<td><code>5e8bd5e</code> (#38)</td>
+<td><strong>3 PRs</strong> (#36 to #38), 5 commits; was <code>d49641d</code>; still pins schema 0.0.59</td>
+</tr>
+<tr><th scope="row"><code>beevia-db-schema</code></th>
+<td><code>2269b04</code> (v0.0.63)</td>
+<td><strong>2 PRs</strong> (#43, #44) and two release commits; was v0.0.61 (<code>b53bc3d</code>)</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin</code></th>
+<td><code>c189638</code></td>
+<td>unchanged</td>
+</tr>
+<tr><th scope="row"><code>beevia-mobile</code></th>
+<td><code>7bd7047</code> (#73, 11 Dec)</td>
+<td>unchanged (184 files, +25,442 / −1,150 in #73); branch <code>feat-captions</code> unchanged since <code>5e49080</code> (17 Dec 14:38 UTC), not on <code>main</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The in-repo audit exits 1 with the same three phantom lines as every day (2 routes in code but not in spec, 63 and 59 in spec but not in code), from the three <code>diverged</code> working trees (one local commit each, 123 to 231 behind); it was not acted on. Sections 3.1 to 3.5 are carried from 11 Dec (and 14 to 17 Dec) and were re-read against today's <code>origin/main</code> shadow; no file they cite changed. Nothing was built or run.</p>
+<h3>3.1 What is on <code>main</code> (since 11 Dec)</h3>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Feature</th>
+<th scope="col">Evidence on <code>main</code></th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Forgot PIN (<code>/auth/pin/reset/*</code>)</th>
+<td><code>wallet_service.dart</code>, <code>reset_pin_code.dart</code>, a "forgot PIN" link on the PIN sheets</td>
+</tr>
+<tr><th scope="row">Message edit; catch-up applies edits and deletions</th>
+<td><code>chat_details.dart</code>, <code>ChatEvents.applyChange</code>; <code>deleted_for</code> read as a string</td>
+</tr>
+<tr><th scope="row">Forward and starred messages</th>
+<td><code>forward_message_screen.dart</code>, <code>starred_messages_screen.dart</code>, opened from the chat</td>
+</tr>
+<tr><th scope="row">Voice notes</th>
+<td>recorder and composer, sent through the attachment path</td>
+</tr>
+<tr><th scope="row">Call ringing</th>
+<td><code>call.ringing</code> handled; the app reports <code>POST /calls/{id}/ringing</code></td>
+</tr>
+<tr><th scope="row">Status</th>
+<td>a Status tab on Home; every <code>/statuses</code> area except notices and appeals</td>
+</tr>
+<tr><th scope="row">Account deletion</th>
+<td>three screens over <code>deletion-check</code>, <code>deletion-code</code>, <code>DELETE /users/me</code></td>
+</tr>
+<tr><th scope="row">Wallet top-up by card</th>
+<td>Paystack's hosted checkout in an in-app web view</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>No path written in the new client code is missing from <code>openapi.yaml</code>. The merge also adds a large set of tests; whether they pass is not visible from here. <code>main.yml</code> runs tests and builds on every push to <code>main</code>.</p>
+<h3>3.2 What is still not handled</h3>
+<ul>
+<li><strong>Suspended or restricted accounts.</strong> No <code>account.status</code> listener and no <code>account_*</code> code anywhere in <code>lib/</code>. Status moderation can suspend an account.</li>
+<li><strong>Status notices and appeals.</strong> A poster whose status is removed cannot see why, or appeal, from the app.</li>
+<li><strong><code>call.ended</code>.</strong> The server pushes it; the app has no case for it. The late-ring check covers part of the gap.</li>
+<li><strong><code>kyc_required</code> and the limit codes</strong> by name. In chat the code itself is shown (<code>payment_events.dart:42</code>).</li>
+</ul>
+<h3>3.3 Faults that moved from a branch to <code>main</code></h3>
+<ul>
+<li><strong>Delete account.</strong> The app sends <code>not_using</code> and <code>different_app</code>; the server accepts <code>no_longer_using</code> and <code>using_another_app</code>. On a <code>validation_error</code> it retries without the survey, so the account is deleted and the reason is lost. Blockers that arrive as bare codes are dropped, leaving a generic explanation. Step 1 lists "Your chats and messages" as deleted, which the server does not do. <code>DELETE /users/me</code> still takes only the texted code.</li>
+<li><strong>Status.</strong> The report screen does not say that reporting hands Beevia the key. A viewed video is written decrypted to a temp file that nothing removes when the viewer closes (the account wipe does).</li>
+<li><strong>Biometrics.</strong> The button now shows only when <code>biometrics_enabled</code> is true. The server's step-up still accepts only a PIN, so it fails for exactly those people.</li>
+<li><strong>Edit window.</strong> The app hard-codes 15 minutes; the server's setting is configurable.</li>
+</ul>
+<h3>3.4 Release state</h3>
+<p>iOS is at <strong>1.1.7 (16)</strong> on <code>main</code>. Android is still <strong>1.0.1+2</strong> from <code>pubspec.yaml</code>, and its release build is signed with the debug key (<code>android/app/build.gradle:53</code>), which Google Play does not accept. This is older than today and had not been recorded (<code>suggestions.md</code> §5.19). A build signed outside the repository would not show here.</p>
+<h3>3.5 The query for the NIN freeze</h3>
+<p>No NIN or tier code changed today (<code>kyc.service.ts</code> and <code>upgrade.service.ts</code> changed by one comment each). This query is written from the schema and <strong>has not been run against any database</strong>. It is read-only and groups bank accounts without a NIN by the day their grace ends.</p>
+<pre class="scrolls" style="overflow-x:auto;max-width:100%"><code class="language-sql">SELECT (u.kyc_grace_until AT TIME ZONE 'UTC')::date AS grace_ends,
+       coalesce(u.kyc_grace_until &lt;= now(), true)   AS lapsed,
+       count(DISTINCT u.id)                         AS users,
+       sum(w.balance)                               AS balance
+FROM users u
+JOIN wallets w ON w.user_id = u.id AND w.wallet_type = 'user'
+WHERE u.is_bvn_valid
+  AND u.nin_verified_at IS NULL
+  AND (u.kyc_grace_until IS NULL OR u.kyc_grace_until &lt; now() + interval '14 days')
+GROUP BY 1, 2
+ORDER BY 1;
+</code></pre>
+<p>A lapsed account cannot send, pay, fund a card, withdraw or be paid by another user; bank deposits are still credited, and deletion is blocked while a balance remains (7 Dec §3.4). No reminder is sent, and neither the admin API nor the support assistant reads the NIN or the date.</p>
+<h3>3.6 Documents changed today</h3>
+<ul>
+<li><strong><code>openapi.yaml</code>:</strong> <code>GET /users/search</code> and <code>GET /payments/recipients</code> say a term under three characters returns an empty list; <code>GET /activity</code>'s <code>search</code> note says the same for people; <code>GET /statements</code> says a request still <code>queued</code> or <code>generating</code> after 30 minutes is marked <code>failed</code> by a sweep.</li>
+<li><strong><code>openapi.admin.yaml</code>:</strong> <code>GET /admin/users</code> and <code>GET /admin/wallets</code> take <code>cursor</code> (new <code>Cursor</code> parameter) and return <code>next_cursor</code>, with <code>total</code> and <code>total_pages</code> nullable on a cursor page (new <code>WalletsPagination</code> schema); a new <code>PageCapped</code> parameter (at most 500) on the users, wallets, chat-report, status-case and appeal lists; <code>GET /admin/chats/reports</code> documents that no <code>status</code> now means <code>pending</code>, and takes <code>all</code>; <code>GET /admin/statuses/reports</code> and <code>/appeals</code> take <code>state=all</code> and default to open work; <code>reportedOnly</code> documents that the word <code>false</code> is read as false.</li>
+<li><strong><code>admin-api-rfc.md</code>:</strong> the pagination row now records the cursor on two lists and the queue defaults.</li>
+<li><strong><code>suggestions.md</code>:</strong> two new entries in the suggested order (23: the "All" tab; 24: migrations 0060 and 0061).</li>
+<li><strong>Not changed:</strong> <code>api-rfc.md</code> (no route count or inventory moved) and both proposed files.</li>
+</ul>
+<h3>3.7 On a branch only: live captions in calls (<code>feat-captions</code>)</h3>
+<p><strong>Unchanged today: no commit on the branch since 17 Dec 14:38 UTC.</strong> Read from the branch's code with <code>git</code>; nothing was built or run. Two commits by <code>Davidtariq96</code> on top of <code>7bd7047</code>: <code>f4d5020</code> ("speech caption UI", 16 Dec 15:28 UTC) and <code>5e49080</code> ("update on voice captions", 17 Dec 14:38 UTC). 27 files, +1,174 / −4, a good part of it generated localisation files (English, Spanish, French, Chinese strings). No pull request is visible (details cannot be read from here, §Degraded inputs).</p>
+<p><strong>What it does.</strong></p>
+<ol>
+<li>The person who wants captions taps <strong>Caption</strong>. A request carrying their language goes to the other person over the call's LiveKit data channel (topic <code>beevia.captions</code>).</li>
+<li>The other person sees "<em>name</em> wants to turn on Captions" and answers allow or deny; if they ignore it, the request gives up after 45 seconds.</li>
+<li>On allow, the speaker's own phone turns their voice into text (new dependency <code>speech_to_text ^7.5.0</code>, with its iOS speech-recognition usage string and an Android recogniser query), translates it on the device with ML Kit (a new <code>translateBetween</code> method that skips language identification) and sends each finished utterance as a caption. Nothing is transcribed while the speaker is muted.</li>
+</ol>
+<p>It touches the audio and video call screens, <code>call_provider.dart</code> and the chat widgets, and ends the captions when the call ends. It calls no Beevia HTTP route, so no spec changes and the audit could not see it.</p>
+<p><strong>What I would check before it merges</strong> (read, not run):</p>
+<ul>
+<li><strong>The consent sheet promises more than the code enforces.</strong> It says "Beevia never receives your audio and does not store the text". That is true of Beevia's servers. But the recognition options set a language, partial results and punctuation, and <strong>do not ask for on-device recognition</strong> (<code>speech_caption_source.dart</code>, <code>SpeechListenOptions</code>); in the plugin that is an opt-in flag, and without it the phone's own recogniser may use the network under its vendor's rules. The sheet should say who transcribes, or the code should require the phone to do it.</li>
+<li><strong>"Peer to peer" is not quite what the data path is.</strong> Caption messages are published as LiveKit data messages, so they pass through whichever LiveKit server the call uses. Who runs that server, and whether it logs data messages, is not visible from here.</li>
+<li><strong>A new permission and a new model download.</strong> iOS now asks for speech recognition on top of the microphone; the translation models for both languages are fetched on first use. Neither is a fault; both belong in the release notes and the test plan.</li>
+<li><strong>It adds no iOS build number or Android version</strong> (<code>pubspec.yaml</code> changes only by the dependency), so the release state in §3.4 is unchanged.</li>
+</ul>
+<p><strong>Scoring.</strong> Branch-only work scores nothing, as with the 11 Dec branches before #73. Once merged it would lift lines 2 (calling) and 3 (translation), the latter only a little: the server's <code>/translate</code> routes are still proposed and the chat translation still sits on its stub adapter.</p>
+<h3>3.8 Backend, 18 Dec: eight pull requests</h3>
+<p>Read from the commit messages and the diffs against yesterday's <code>origin/main</code>; nothing was built or run. All eight were authored as <code>Phoenixdadhev</code> and merged under <code>Ayomikun Araoye</code> between 09:54 and 12:48 UTC (inferred to be the same person). The PR text refers to a "Dec 3 query audit"; I have not seen that document.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">PR</th>
+<th scope="col">What it does</th>
+<th scope="col">Contract or behaviour a reader can see</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>beevia-api</code> <strong>#128</strong></th>
+<td>Payouts, OTPs, invites and queries</td>
+<td>A payout Anchor accepts <strong>without a transfer id</strong> is no longer failed and refunded by the next poll or reconcile: it stays pending, raises a critical Slack alert, and alerts again after 30 minutes for a person to settle by reference. OTP delivery (signup, resend, account deletion) happens outside the database transaction; a hard SMS failure deletes the stored code and removes a signup created by the same request; the Slack client times out at 5 s with one retry, Twilio at 10 s. The invite lookup retries inside a savepoint. The inbox (<code>GET /conversations</code>, bootstrap) is built in a fixed number of queries. The activity badge counts once per fan-out. <strong>People search (users, recipients, activity) returns nothing under three characters</strong></td>
+</tr>
+<tr><th scope="row"><code>beevia-api</code> <strong>#130</strong></th>
+<td>Push tokens, query booleans, statements</td>
+<td>A dead FCM token now clears only the push token and provider; it used to clear the <strong>VoIP token</strong> too, so an iPhone stopped ringing for calls until the app registered again. <code>?archived=false</code> is read as false (it was read as true; the app omits the parameter when false, so it did not hit this client). A sweep every 10 minutes marks <code>failed</code> any statement request still queued or generating after 30 minutes whose job will not run again</td>
+</tr>
+<tr><th scope="row"><code>beevia-api</code> <strong>#129</strong></th>
+<td>Comment clean-up</td>
+<td>Comments that restate the code deleted across the repository. The three <code>beevia-api</code> PRs together change 334 files (+1,489 / −2,480). The PR says comments that are the only record of a decision were kept. Not verified line by line</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin-api</code> <strong>#36</strong></th>
+<td>Cursor paging and queue defaults</td>
+<td><code>GET /admin/users</code> and <code>/admin/wallets</code> return <code>next_cursor</code> and accept <code>cursor</code>; page numbers are capped at 500; the users export walks by cursor. The status-case, appeal and chat-report queues default to open work, with <code>all</code> for everything. A support-queue filter bug is fixed: an unparenthesised <code>OR</code> split the whole <code>WHERE</code>, so filtering by transaction type read every thread</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin-api</code> <strong>#38</strong></th>
+<td>Errors and booleans</td>
+<td>Postgres errors wrapped by Drizzle are found through their cause chain, so a duplicate returns 409 instead of 500 (and a foreign-key or not-null error 400). <code>reportedOnly</code> and <code>includeEnded</code> read the word <code>false</code> as false (they read it as true)</td>
+</tr>
+<tr><th scope="row"><code>beevia-admin-api</code> <strong>#37</strong></th>
+<td>Comment clean-up</td>
+<td>As #129</td>
+</tr>
+<tr><th scope="row"><code>beevia-db-schema</code> <strong>#43</strong></th>
+<td>Indexes, pool</td>
+<td>Migration <strong>0060</strong> adds 26 plain <code>CREATE INDEX</code> statements on 17 tables; <strong>0061</strong> adds <code>pg_trgm</code> and five trigram indexes on <code>users</code>. The pool is set to 10 connections with a 30 s statement timeout, a 60 s idle-in-transaction timeout and a 10 s connect timeout; the migrator keeps its own pool with no timeout. Released as v0.0.62</td>
+</tr>
+<tr><th scope="row"><code>beevia-db-schema</code> <strong>#44</strong></th>
+<td>Comment clean-up</td>
+<td>Released as v0.0.63</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>What I would check, in order of how likely it is to matter:</strong></p>
+<ol>
+<li><strong>The dashboard's chat-report "All" tab.</strong> <code>reports-queue.tsx:43</code> sends <code>status: undefined</code> for "All"; <code>chats.service.ts</code> now reads that as <code>pending</code>. Once <code>beevia-admin-api</code> is deployed (it deploys on a successful CI run on <code>main</code>, <code>deploy.yml</code>), "All" shows what "Pending" shows. The fix is one value. The status-case and appeal queues have no dashboard screen yet, so they are not affected today.</li>
+<li><strong>Production migrations ran, or are about to.</strong> <code>beevia-db-schema</code>'s <code>release.yml</code> publishes on every push to <code>main</code> and <code>sync.yml</code> then migrates the production database from <code>main</code>. Plain <code>CREATE INDEX</code> takes a lock that blocks writes to its table while it builds; on small tables that is seconds, on a large one it is not, and the author's own note says a large table's index can be built by hand with <code>CONCURRENTLY</code> first. <code>CREATE EXTENSION pg_trgm</code> needs a privilege the migration user may not have; the PR put it in its own migration for that reason. Whether the sync for v0.0.62 succeeded is not visible from here (<code>suggestions.md</code> entry 24).</li>
+<li><strong>The new pool limits and timeouts reach neither service yet.</strong> <code>beevia-api</code> pins schema 0.0.61 and <code>beevia-admin-api</code> pins 0.0.59, so the 10-connection pool and the 30 s statement timeout (in 0.0.62) apply to a service only after it moves its pin. The indexes apply as soon as the migration runs, whichever version the services use.</li>
+<li><strong>The three-character rule changes the app.</strong> People search in chat, the recipient picker and the activity search return an empty list for one- and two-character terms. I have not read the mobile client's handling of an empty list or whether it waits for three characters.</li>
+<li><strong>A payout that stays pending needs a person.</strong> The change removes a double-pay risk (refund the customer while the bank may still pay), and replaces it with a manual step: someone has to read the Slack alert and look the payout up in Anchor by reference. Who that is is not recorded.</li>
+<li><strong>Eight PRs in about three hours, merged by their author's other identity.</strong> Whether anyone else read them is not visible (<code>gh</code> cannot read pull-request reviews here). The comment clean-ups touch hundreds of files, which is a lot for one reader to check as comment-only. The test gate is still not in front of any production deploy (<code>beevia-api</code>'s <code>sync</code> still does not <code>need</code> its test job); no workflow file changed.</li>
+</ol>
+    </section>
+
+    <section class="sec" id="s4">
+      <div class="sec__h"><span class="sec__n">04</span><h2>Risks</h2></div>
+
+<ul>
+<li><strong>The dashboard's chat-report "All" tab will hide reviewed reports</strong> once the API change is live (§3.8). A moderator who opens "All" to see history sees only the pending queue and may not notice.</li>
+<li><strong>The production database is migrated by automation from <code>main</code>,</strong> and today's migrations are non-concurrent index builds plus an extension (§3.8). Size and success are not visible from here.</li>
+<li><strong>A payout accepted without a transfer id now waits for a person,</strong> with a critical Slack alert and no recorded owner (§3.8).</li>
+<li><strong>A build from today's <code>main</code> exposes Status with nobody recorded to review it.</strong> Three reports hide a status; a case then waits for a Super Admin with no dashboard screen. Unreviewed cases keep readable evidence without limit (<code>suggestions.md</code> §4.21).</li>
+<li><strong>A suspended user would stay on signed-in screens with every call failing.</strong> Inferred from the missing handling; not run.</li>
+<li><strong>Money can be held with no way out for the person and no view of it for staff</strong> (the NIN freeze), and more accounts can lapse each day. The size is unknown from here.</li>
+<li><strong>An unlocked phone is enough to delete an account in the app,</strong> and the screens that do it are now merged.</li>
+<li><strong>Captions say more than they enforce, if merged as they are.</strong> The speaker is told Beevia never receives their audio; the phone's own recogniser may. Branch only today (§3.7).</li>
+<li><strong>A 25,000-line merge in one step.</strong> Whether anyone reviewed it, and whether its CI passed, cannot be seen from here.</li>
+<li><strong>Backend and dashboard changes reach production on push,</strong> with no test gate visible: eight backend PRs did so today.</li>
+<li><strong>The review queue has code behind it and nobody accepting;</strong> 1002 is 43 days past its end and the work now happening, today's backend work included, is on no board.</li>
+<li><strong>The dashboard has no open item and no commit from its owner for 49 days,</strong> while 17 moderation routes and the support inbox wait for screens, and one existing screen now needs a change.</li>
+<li>Carried, unchanged: the limit and approval checks can be raced; deletion leaves personal data outside the encrypted record; <code>KYC_RESET_ENABLED</code> has no production guard; BVN and NIN lookups send a consent flag with no consent record.</li>
+</ul>
+    </section>
+
+    <section class="sec" id="s5">
+      <div class="sec__h"><span class="sec__n">05</span><h2>PRD gap</h2></div>
+
+<p>No rubric line moves. Today's changes are hardening and performance on routes that already scored, and a changed contract on routes that already existed; none adds a capability or a screen. The captions branch would add to lines 2 and 3 once merged, and not before. The structural gaps are the same: international KYC (6 points), cross-currency FX (12), consent management (4) and, in part, multi-currency wallets and virtual cards. Account deletion (PRD Flow 8) has screens but no capability line, and Status is outside the PRD, so neither is scored.</p>
+    </section>
+
+    <section class="sec" id="s6">
+      <div class="sec__h"><span class="sec__n">06</span><h2>Team performance: detail</h2></div>
+
+<p>All flow figures come from the activity sidecars (the <code>actiontime</code> of each transition), never from <code>Last Modified</code>. The 7-day window is 11 Dec 15:04 → 18 Dec 15:04 UTC. Commit counts are non-merge commits on all remote branches in that window, with each person's git identities summed and bots excluded. The two identity mappings (<code>Phoenixdadhev</code> → Ayomikun, <code>Davidtariq96</code> → David) are inferred, not confirmed. <strong>No submission was made by anyone, so there is no actor split to report.</strong> Median cycle times are unchanged. <strong>Today's 17 commits are Ayomikun's, all between 09:41 and 11:18 UTC; the jump from 0 to 17 is one morning's work, not a trend.</strong></p>
+<h3>6.1 Ayomikun Araoye: backend + admin API</h3>
+<p>17 commits in the window, all today (09:41 to 11:18 UTC), under <code>Phoenixdadhev</code>: nine in <code>beevia-api</code>, five in <code>beevia-admin-api</code>, three in <code>beevia-db-schema</code>, merged as eight PRs (§3.8). Five of the 17 commits are comment deletion; the rest is the audit-driven hardening described there. Last board submission <code>I362</code>, 37.3 days ago. No WIP on any board, and 16 leaves in REVIEW/QA that nobody has accepted or returned. That wait is a review-process matter, not a delivery one, and today's work is on no board either.</p>
+<h3>6.2 David Samuel: mobile</h3>
+<p>2 commits in the window, both on the unmerged <code>feat-captions</code> branch (16 Dec 15:28 UTC and 17 Dec 14:38 UTC, §3.7); none today. Captions are not a board item. Two WIP items, both with code on <code>main</code>: <code>I331</code> at 57.2 days and <code>I361</code> at 45.3 days, against a median of 0.99; they read as items left in the wrong column. Last own board submission <code>I286</code>, 65.0 days ago, while the code kept moving. The board is the stale record here.</p>
+<h3>6.3 Philip Chidera: design</h3>
+<p>No submission, no WIP, nothing To do. Last board action 2 Nov, 46.0 days ago. Design files are not in git, so whether work is continuing cannot be read from here.</p>
+<h3>6.4 Promise Udo: admin dashboard</h3>
+<p>No commits in the window; the last, <code>64304ef</code> on 30 Oct, is 49.0 days old. No open item on any board. The admin items on 1002 (<code>I348</code>, <code>I349</code>, <code>I351</code>) are unassigned. A quiet remote is not evidence that nothing is being done; the question is what the current work is and where it is tracked. Status moderation screens and NIN status are the two things users now depend on this surface for, and today's API change adds a third: the chat-report "All" tab (§3.8).</p>
+<h3>6.5 Weekly submission trend (leaves, transitions into REVIEW/QA)</h3>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">ISO week</th>
+<th style="text-align: right;">1002</th>
+<th style="text-align: right;">by the leaf's owner</th>
+<th style="text-align: right;">by another team member</th>
+<th style="text-align: right;">by board administration</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">2026-W44 (26 Oct → 1 Nov)</th>
+<td style="text-align: right;"><strong>10</strong></td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W45 (2 → 8 Nov)</th>
+<td style="text-align: right;"><strong>16</strong></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr><th scope="row">2026-W46 (9 → 15 Nov)</th>
+<td style="text-align: right;"><strong>1</strong></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr><th scope="row">2026-W47 to W51 (16 Nov → 18 Dec)</th>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Leaving aside the three bulk sweeps (3 Sep, 30 Sep, 21 Oct), nobody but its submitter has accepted an item from review since <code>BVA-I268</code> on 16 Sep. <strong>The bottleneck in acceptance is the review process, not the developers.</strong></p>
+<h3>6.6 What this does not measure</h3>
+<ul>
+<li><strong>No estimation points on any board,</strong> so item counts say nothing about workload.</li>
+<li><strong>Unpushed and untracked work.</strong> Everything since 12 Nov, the 11 Dec merge, the captions branch and today's eight backend PRs included, is absent from every board.</li>
+<li><strong>Anything done outside git and Zoho,</strong> including database changes, messages to users, device testing and decisions made in conversation.</li>
+<li><strong>Correctness.</strong> No build, test or app run took place. A commit count says nothing about the size or the value of the change.</li>
+</ul>
+    </section>
+
+    <section class="sec" id="s7">
+      <div class="sec__h"><span class="sec__n">07</span><h2>Previous recommendations: where they stand</h2></div>
+
+<p>Written on 17 Dec; one day has passed. <strong>None of the 18 is newly met.</strong> Today's work answers none of them directly; it adds to the evidence on 13 and 15.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Recommendation from 17 Dec</th>
+<th scope="col">Status on 18 Dec</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row"><strong>1. Fix the delete-account screens before any build leaves the team</strong></th>
+<td>❌ Not done. Mobile <code>main</code> is unchanged</td>
+</tr>
+<tr><th scope="row"><strong>2. Name the Status reviewers; seed a Compliance role</strong></th>
+<td>❌ No record of a reviewer, no Compliance role seeded</td>
+</tr>
+<tr><th scope="row"><strong>3. Handle a suspended or restricted account in the app</strong></th>
+<td>❌ No <code>account.status</code> listener, no <code>account_*</code> handling</td>
+</tr>
+<tr><th scope="row"><strong>4. Run the NIN query (§3.5) and write down the result</strong></th>
+<td>Not visible. No record in git or Zoho</td>
+</tr>
+<tr><th scope="row"><strong>5. Choose and record the NIN rule</strong></th>
+<td>❌ No record</td>
+</tr>
+<tr><th scope="row"><strong>6. Warn people before their date; let support see NIN status</strong></th>
+<td>❌ No reminder in code; the API's NIN and tier code changed by a comment each, and none of today's admin API changes reads the NIN or the date</td>
+</tr>
+<tr><th scope="row"><strong>7. Make chat show the server sentence</strong></th>
+<td>❌ <code>payment_events.dart:42</code> unchanged</td>
+</tr>
+<tr><th scope="row"><strong>8. Check CI on <code>7bd7047</code>; run one build on two devices</strong></th>
+<td>Not visible. No CI result, no build record</td>
+</tr>
+<tr><th scope="row"><strong>9. Say which build testers get; Android version and signing</strong></th>
+<td>❌ No record of which build; Android still <code>1.0.1+2</code>, signed with the debug key</td>
+</tr>
+<tr><th scope="row"><strong>10. Hide "Use Biometrics" outside mock mode</strong></th>
+<td>❌ Still shown to people who enabled it, and still fails for them</td>
+</tr>
+<tr><th scope="row"><strong>11. Review the 24 leaves; close 1002 and open a successor</strong></th>
+<td>❌ No board action</td>
+</tr>
+<tr><th scope="row"><strong>12. Put the 11 Dec work on the board</strong></th>
+<td>❌ No. The 11 Dec merge, the captions branch and today's eight PRs are untracked</td>
+</tr>
+<tr><th scope="row"><strong>13. Second reader; test gate back; pin <code>vercel-deploy.yml</code></strong></th>
+<td>❌ No workflow changed. <strong>New evidence:</strong> eight PRs were merged in about three hours by their author's other identity; whether anyone else read them is not visible</td>
+</tr>
+<tr><th scope="row"><strong>14. Decide whether Status is in the MVP</strong></th>
+<td>❌ No record</td>
+</tr>
+<tr><th scope="row"><strong>15. Give the dashboard current work</strong></th>
+<td>❌ No commit in <code>beevia-admin</code> since 10 Dec; none from its owner for 49 days. <strong>New work exists:</strong> the "All" tab (§3.8)</td>
+</tr>
+<tr><th scope="row"><strong>16. Concurrency on limit and PIN checks; wider rate limiting</strong></th>
+<td>❌ No code. The invite savepoint in #128 is a different race</td>
+</tr>
+<tr><th scope="row"><strong>17. Give the Dependabot queue an owner</strong></th>
+<td>❌ Eight Dependabot branches still open</td>
+</tr>
+<tr><th scope="row"><strong>18. The carried list</strong></th>
+<td>Mostly unmoved; migrations 0060 and 0061 are added to it</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Zero of the 18 moved.</strong> The only person-authored commits in the interval are on the backend repositories and on the captions branch, and none of the 18 covers them.</p>
+    </section>
+
+    <section class="sec" id="s8">
+      <div class="sec__h"><span class="sec__n">08</span><h2>What I would do this week</h2></div>
+
+<ol>
+<li><strong>Before any build leaves the team: fix the delete-account screens.</strong> Send <code>no_longer_using</code> and <code>using_another_app</code>; show the server's blocker codes as sentences; correct the "chats and messages" line; put the PIN back on <code>DELETE /users/me</code>.</li>
+<li><strong>Name who reviews Status reports,</strong> and seed a Compliance role so the two-person rules can work. If nobody can yet, hide the Status tab in release builds.</li>
+<li><strong>Handle a suspended or restricted account in the app:</strong> listen for <code>account.status</code> and the <code>account_*</code> refusals and show a screen that says what happened.</li>
+<li><strong>Run the query in §3.5</strong> and write down the result. If it is zero or all test accounts, say so.</li>
+<li><strong>Choose and record the NIN rule,</strong> including what a person holding a balance can do and what the web delete page tells them.</li>
+<li><strong>Warn people before their date,</strong> and let support see NIN status and the grace date.</li>
+<li><strong>Make chat show the server's sentence</strong> (one line in <code>payment_events.dart</code>, plus a test).</li>
+<li><strong>Check that CI passed on <code>7bd7047</code>,</strong> then run one build from it on two devices against the real server: edit, delete while offline, voice note, ringing, a status, one deletion.</li>
+<li><strong>Say which build testers get,</strong> set the Android version, and configure release signing before any Play submission.</li>
+<li>Hide "Use Biometrics" outside mock mode until the server has a biometric step-up.</li>
+<li>Review the 24 REVIEW/QA leaves with merged code; return <code>I348</code> and <code>I372</code>; close 1002, open a successor and set <code>ZOHO_SPRINT_FILTER</code>.</li>
+<li>Put the work merged on 11 Dec, the captions branch and today's backend work on the board, so the next sprint starts from what exists. <strong>Before <code>feat-captions</code> merges:</strong> decide whether speech recognition must stay on the phone, and make the consent sheet say who transcribes.</li>
+<li>A second reader before merge on money and deletion changes; <code>needs: test</code> back on <code>beevia-api</code>'s <code>sync</code>; find out what <code>vercel-deploy.yml</code> runs and pin it.</li>
+<li>Decide on the record whether Status is in the MVP, and take its open product decisions.</li>
+<li>Give the dashboard current work, with Promise as owner: <strong>send <code>status=all</code> from the chat-report "All" tab first,</strong> then Status moderation and the NIN view.</li>
+<li>Make the limit checks and the PIN check hold under concurrency; add rate limiting beyond the web-deletion routes.</li>
+<li>Give the Dependabot queue an owner.</li>
+<li>Carried: confirm migrations 0055 to 0061, the seed and <code>ANCHOR_POOL_ACCOUNT_ID</code> in production; startup check for the two test flags; storage-log and uploader backfill; a support role and duty rota; consent records for BVN and NIN; card default and limit meaning; reopen <code>I380</code>/<code>I384</code>; assign <code>I359</code> and <code>I390</code>; generate <code>openapi.yaml</code> in CI; the rest of the 10 Dec list.</li>
+<li><strong>New:</strong> check that the <code>v0.0.62</code> and <code>v0.0.63</code> sync runs succeeded, say who watches the "payout accepted without a transfer id" alert, and move <code>beevia-api</code> and <code>beevia-admin-api</code> to the new schema version so the pool limits apply.</li>
+</ol>
+    </section>
+
+    <section class="sec" id="admin">
+      <div class="sec__h"><span class="sec__n">&mdash;</span><h2>Admin dashboard board</h2></div>
+
+<p><strong>Read today, and unchanged.</strong> <code>0901-admin</code> has 12 of 12 items Done (8 leaves + 4 parents).</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">Status</th>
+<th style="text-align: right;">17 Dec</th>
+<th style="text-align: right;">18 Dec</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">Leaves In progress</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+</tr>
+<tr><th scope="row">Leaves Done</th>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;"><strong>8</strong></td>
+</tr>
+<tr><th scope="row">Parents Done</th>
+<td style="text-align: right;">4 of 4</td>
+<td style="text-align: right;"><strong>4 of 4</strong></td>
+</tr>
+<tr><th scope="row">Board actions since the previous export</th>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;"><strong>0</strong></td>
+</tr>
+<tr><th scope="row">Days since any activity</th>
+<td style="text-align: right;">29.0</td>
+<td style="text-align: right;"><strong>30.0</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The sprint ended 22 Sep, so <strong>the admin dashboard has no open sprint and no open item on its own board.</strong> Its tracked work sits on the consumer board's 1002 (<code>I348</code> in REVIEW/QA, <code>I349</code> and <code>I351</code> To do, all unassigned). These figures are never added to the main board's.</p>
+    </section>
+
+    <section class="sec" id="method">
+      <div class="sec__h"><span class="sec__n">&mdash;</span><h2>Appendix: method and readiness rubric</h2></div>
+
+<p><strong>Sources.</strong> <strong>All three board exports completed today (about 15:00 UTC), one day after the last; every audit trail and every CSV row is identical to the 17 Dec one.</strong> <code>sprint-board-exports/beevia-sprint-board-2026-12-18.csv</code> + <code>beevia-activity-2026-12-18.json</code> (64 items, sprint 08-01, frozen); <code>sprint-board-exports/admin/beevia-admin-sprint-board-2026-12-18.csv</code> + its activity sidecar (12 items, sprint 0901-admin); the read-only scratch export of sprint <strong>1002 (63 items)</strong> in <code>/tmp/beevia-scratch/dec18/1002/</code>. All five repos were read at <code>origin/main</code>, with their remote branches, after a fresh <code>fetch</code>. <code>beevia-api</code>, <code>beevia-admin-api</code> and <code>beevia-db-schema</code> were read through a <code>git archive</code> shadow, because their working trees are still <code>diverged</code>.</p>
+<p><a id="mvp-method"></a></p>
+<h3>MVP readiness: ≈69% (estimate; 68.98, no change)</h3>
+<p><strong>Target 2026-09-01 (provisional). The target date passed 108 days ago.</strong> Weights are frozen and there is no methodology change. Today's backend merges are hardening and a contract change on existing routes, so no score moves; nothing changed on mobile <code>main</code> since 11 Dec, and the captions branch is not scored. Scores measure build on <code>main</code>, not acceptance and not correctness.</p>
+<div class="tbl-wrap scrolls">
+  <table class="wide">
+<thead>
+<tr>
+<th scope="col">#</th>
+<th scope="col">Capability</th>
+<th style="text-align: right;">Weight</th>
+<th style="text-align: right;">Score</th>
+<th style="text-align: right;">Δ</th>
+<th scope="col">Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr><th scope="row">1</th>
+<td>E2EE messaging</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0</td>
+<td>#73: forward (<code>forward_message_screen.dart</code>), starred, voice notes, edit; catch-up applies deletions (<code>ChatEvents.applyChange</code>)</td>
+</tr>
+<tr><th scope="row">2</th>
+<td>Voice &amp; video calling</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0.94</td>
+<td style="text-align: right;">0</td>
+<td>#73: <code>call.ringing</code> handled and reported. <code>call.ended</code> unhandled. Live captions exist on <code>feat-captions</code> only, so they are not scored</td>
+</tr>
+<tr><th scope="row">3</th>
+<td>Message translation</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0.60</td>
+<td style="text-align: right;">0</td>
+<td><code>StubTranslateAdapter</code> still bound. <code>translateBetween</code> for captions is on the branch only</td>
+</tr>
+<tr><th scope="row">4</th>
+<td>Local KYC tier (BVN)</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0.95</td>
+<td style="text-align: right;">0</td>
+<td>Tier limits enforced. Tier 3 and holds unbuilt</td>
+</tr>
+<tr><th scope="row">5</th>
+<td>International KYC tier</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0</td>
+<td>Proposed only</td>
+</tr>
+<tr><th scope="row">6</th>
+<td>Multi-currency wallets</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">0.85</td>
+<td style="text-align: right;">0</td>
+<td><code>activeNgn()</code> unchanged. The new checkout replaces how NGN top-up is shown</td>
+</tr>
+<tr><th scope="row">7</th>
+<td>Send / request / receive in chat</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">0.92</td>
+<td style="text-align: right;">0</td>
+<td>Biometric option gated but still rejected by the server</td>
+</tr>
+<tr><th scope="row">8</th>
+<td>Cross-currency FX settlement</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0</td>
+<td><code>/fx/*</code> proposed only</td>
+</tr>
+<tr><th scope="row">9</th>
+<td>Virtual cards</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">0.88</td>
+<td style="text-align: right;">0</td>
+<td>Verification model undecided; limits cap funding only</td>
+</tr>
+<tr><th scope="row">10</th>
+<td>Consent management</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">0</td>
+<td>No endpoint, record or board item</td>
+</tr>
+<tr><th scope="row">11</th>
+<td>Admin oversight</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0.97</td>
+<td style="text-align: right;">0</td>
+<td>Cursor paging and open-work defaults landed 18 Dec: a contract change on existing modules, not a new one. No dashboard screens for Status moderation; the chat-report "All" tab needs <code>status=all</code></td>
+</tr>
+<tr><th scope="row"></th>
+<td><strong>Weighted total</strong></td>
+<td style="text-align: right;"><strong>100</strong></td>
+<td style="text-align: right;"><strong>68.98</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td><strong>≈69%</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>What this report cannot tell you</h3>
+<ul>
+<li><strong>Whether the 11 Dec merge builds, passes its tests or works.</strong> Nothing was run and CI results are not visible.</li>
+<li><strong>Whether anyone reviewed #73,</strong> or when it was opened.</li>
+<li><strong>Which build users or testers have,</strong> and whether one has been made from this <code>main</code>.</li>
+<li><strong>How many accounts are frozen, what they hold, and whether there are real users among them.</strong></li>
+<li><strong>Whether anyone changed dates in the database, messaged users or decided the outcome in conversation.</strong></li>
+<li><strong>What production runs</strong> (migrations, seed, routes, settings, deploys), including whether today's migrations and the eight backend deploys succeeded.</li>
+<li><strong>Whether today's backend changes pass their tests,</strong> and whether anyone but their author read them.</li>
+<li><strong>Whether anyone has unpushed work.</strong></li>
+<li><strong>Velocity for any sprint.</strong> Nothing is estimated.</li>
+</ul>
+<h3>Method</h3>
+<p><strong>Pipeline.</strong> The <code>beevia-refresh</code> steps ran in this order:</p>
+<ol>
+<li>Three exports run one after another in a background script (they share one token cache), all exit 0: the main board (step 1a, 64 items, <code>--modified --activity</code>); the admin board (step 1b, with <code>--sprint 0901-admin</code>, 12 items); and a read-only scratch export of 1002 (63 items). Each sidecar was byte-compared and each CSV compared after its preamble with its 17 Dec counterpart: all identical. Zoho's sprint list afterwards is unchanged (<code>1002</code> newest; admin <code>0901-admin</code>).</li>
+<li>Fast-forward sync (step 2), exit 1. <code>beevia-admin</code> and <code>beevia-mobile</code> were already current; no branch switch, no file written. <code>beevia-api</code>, <code>beevia-admin-api</code> and <code>beevia-db-schema</code> were refused as <code>diverged</code> (one local commit each, unchanged since early September). The new commits were read with <code>git log</code>, <code>git diff</code> and <code>git show</code> against <code>origin/main</code>, not by touching those trees.</li>
+<li>Audit (step 3), through <code>uv run --no-project --with pyyaml</code>: against a fresh <code>origin/main</code> shadow (exit 0, no drift, both before and after the spec edits) and in-repo (exit 1, the phantom lines; its <code>SINCE</code> block reports no change).</li>
+<li>Spec reconciliation (step 4): the audit found no drift, so the changes came from reading the diffs: nine operations in <code>openapi.yaml</code> and <code>openapi.admin.yaml</code>, one row in <code>admin-api-rfc.md</code> and two entries in <code>suggestions.md</code> (§3.6). Both spec files parse, and the second shadow audit confirmed 192 / 93 and healthy specs.</li>
+<li>Board analysis on today's 1002 export with the 4 Dec copies of 0901 and 0902 (still in <code>/tmp</code>): every figure reproduces the 17 Dec one, with ages advanced by one day, and the medians match (1.48 d, n=22; 0.99 d, n=36; 0.89 d, n=3).</li>
+<li>Commit counts per repository and person over all remote branches. The 7-day window now starts at 11 Dec 15:04 UTC.</li>
+<li>This report and its web edition.</li>
+</ol>
+<p>No subagents were used.</p>
+<p><strong>A note on who appears here.</strong> Only people whose work is tracked have rows. Board administration is done by a non-contributor and is not named.</p>
+<p>The library fact in §3.7 (that on-device recognition is an opt-in option of <code>speech_to_text</code>) was carried from 17 Dec, when it was checked against the library's documentation. <strong>Nothing was executed from any sub-repo.</strong> No build, test or package step ran, and no sub-repo file was edited. Nothing was committed, pushed or deployed.</p>
+<p><strong>Files changed this cycle:</strong> this report, <code>web-report/2026-12-18.html</code>, <code>web-report/index.html</code>, <code>openapi.yaml</code>, <code>openapi.admin.yaml</code>, <code>admin-api-rfc.md</code>, <code>suggestions.md</code>, and four new export files (<code>sprint-board-exports/beevia-sprint-board-2026-12-18.csv</code>, <code>beevia-activity-2026-12-18.json</code>, and the two <code>admin/</code> counterparts). No sub-repo working tree changed.</p>
+<p><strong>Degraded inputs.</strong></p>
+<ul>
+<li><strong>Three repositories remain unsynced</strong> (<code>diverged</code>). Every backend claim is made against <code>origin/main</code> through the shadow.</li>
+<li><strong><code>ZOHO_SPRINT_FILTER</code> is still <code>08-01</code>,</strong> so the in-repo main export is a frozen closed sprint and all 1002 figures come from a scratch copy outside the repository.</li>
+<li><strong>Step 1b needs <code>--sprint 0901-admin</code>,</strong> which the skill's command omits.</li>
+<li><strong>The default <code>python3</code> has no PyYAML or <code>markdown</code>,</strong> so <code>audit.py</code> and the web-page generator run through <code>uv</code>.</li>
+<li><strong>The export's "Epic … FIELD_MAP gap" warning appeared.</strong> It is a known sampling artefact.</li>
+<li><strong>Pull request details, reviews and CI results cannot be read</strong> (<code>gh</code> cannot resolve the repositories with the token here), so who reviewed today's eight PRs and whether the production sync ran are unknown.</li>
+<li><strong>The item-to-code mapping for the 24 REVIEW/QA leaves is carried</strong> (backend from 11 Nov, mobile from 10 Nov).</li>
+</ul>
+    </section>
+
+  </main>
+</div>
+
+<footer class="foot">
+  <span class="barcode barcode--lg" aria-hidden="true"></span>
+  <span>Beevia project status &middot; 2026-12-18 &middot; a backend hardening day; the mobile merge's known faults and the NIN decision are unchanged</span>
+  <span><a href="index.html">All frames</a></span>
+</footer>
+
+<script src="ui.js"></script>
+</body>
+</html>

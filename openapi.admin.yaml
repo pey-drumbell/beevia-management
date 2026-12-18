@@ -603,9 +603,15 @@ paths:
         accounts are filtered out unless `includeEnded=true`, or unless
         `accountStatus` names one of them explicitly — which makes
         `accountStatus=deactivated` the restore queue.
+
+        **Walk it by cursor.** Every page returns `next_cursor` (`null` on the
+        last). Send it back as `cursor` for the next page: that skips the count
+        and the offset, so `total` and `total_pages` are `null` on a cursor
+        page. The order is newest first, with the user id as tie-break.
       x-required-permission: 'users:view'
       parameters:
-        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageCapped'
+        - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
         - name: search
           in: query
@@ -664,15 +670,16 @@ paths:
                     properties:
                       data:
                         type: object
-                        required: [items, page, limit, total, total_pages]
+                        required: [items, page, limit, total, total_pages, next_cursor]
                         properties:
                           items:
                             type: array
                             items: { $ref: '#/components/schemas/AdminUserSummary' }
                           page: { type: integer, minimum: 1 }
                           limit: { type: integer }
-                          total: { type: integer }
-                          total_pages: { type: integer, minimum: 1 }
+                          total: { type: [integer, 'null'], description: '`null` on a cursor page.' }
+                          total_pages: { type: [integer, 'null'], minimum: 1, description: '`null` on a cursor page.' }
+                          next_cursor: { type: [string, 'null'], description: '`null` on the last page.' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /admin/users/export:
@@ -1393,12 +1400,16 @@ paths:
         currency filter beside it — that is deliberate, but it is the thing most
         likely to be read as a bug.
 
-        Ordered by balance descending, so page 1 is the largest balances.
+        Ordered by balance descending (wallet id as tie-break), so page 1 is
+        the largest balances. **Walk it by cursor:** `pagination.next_cursor`
+        goes back as `cursor`, and a cursor page returns `total` and
+        `total_pages` as `null`.
         `search` matches the *owner*, not the wallet: display name, first name,
         last name, username, email or phone, case-insensitively.
       x-required-permission: 'wallets:view'
       parameters:
-        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageCapped'
+        - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
         - name: currency
           in: query
@@ -1429,7 +1440,7 @@ paths:
                           wallets:
                             type: array
                             items: { $ref: '#/components/schemas/AdminWalletRow' }
-                          pagination: { $ref: '#/components/schemas/TransactionsPagination' }
+                          pagination: { $ref: '#/components/schemas/WalletsPagination' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1611,8 +1622,8 @@ paths:
           in: query
           description: |
             Only conversations carrying at least one report. Defaults to
-            `false`; the parameter is coerced, so any value a checkbox sends is
-            accepted.
+            `false`. Accepts a boolean or the words `true` / `false`; the word
+            `false` is read as false.
           schema: { type: boolean, default: false }
         - $ref: '#/components/parameters/Search'
       responses:
@@ -1664,18 +1675,19 @@ paths:
         asserts that something was done without saying what. See
         `admin-api-rfc.md` §6.3.
 
-        `reason` is the reporter's own text and may be `null`. Unfiltered, the
-        list still returns every report ever filed.
+        `reason` is the reporter's own text and may be `null`. **Unfiltered,
+        the queue now returns only `pending` reports**; pass `status=all` for
+        every report ever filed.
       x-required-permission: 'chats:view'
       parameters:
-        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageCapped'
         - $ref: '#/components/parameters/Limit'
         - name: status
           in: query
           description: |
             Restrict to one moderation state. Omitted, the queue returns
-            everything; `pending` is the work outstanding.
-          schema: { type: string, enum: [pending, reviewed, actioned, dismissed] }
+            `pending`, the work outstanding; `all` returns every report.
+          schema: { type: string, enum: [pending, reviewed, actioned, dismissed, all] }
       responses:
         '200':
           description: One page of reports, newest first.
@@ -3090,20 +3102,20 @@ paths:
         One case per reported status. Cases still to decide (`open` and
         `in_review`) first; within that, auto-hidden cases (three reporters)
         on top, then urgent ones, then by deadline. `overdue` is a case that
-        is not closed and past `due_at`. With no `state` filter, closed cases
-        follow the others. Listing the queue opens no evidence, so it writes
+        is not closed and past `due_at`. With no `state` filter the queue now
+        returns only the cases still to decide (`open`, `in_review`); pass
+        `state=all` to have closed cases follow the others. Listing the queue opens no evidence, so it writes
         nothing to the audit log.
       x-required-permission: 'statuses:view'
       parameters:
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+        - $ref: '#/components/parameters/PageCapped'
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: state
           in: query
-          schema: { type: string, enum: [open, in_review, closed] }
+          description: Omitted, only `open` and `in_review` cases; `all` for every case.
+          schema: { type: string, enum: [open, in_review, closed, all] }
         - name: priority
           in: query
           schema: { type: string, enum: [urgent, normal] }
@@ -3502,15 +3514,17 @@ paths:
         nothing else.
       x-required-permission: 'statuses:view'
       parameters:
-        - name: page
-          in: query
-          schema: { type: integer, minimum: 1, default: 1 }
+        - $ref: '#/components/parameters/PageCapped'
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: state
           in: query
-          schema: { $ref: '#/components/schemas/StatusAppealState' }
+          description: Omitted, only `open` and `in_review` appeals; `all` for every appeal.
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/StatusAppealState'
+              - { type: string, enum: [all] }
       responses:
         '200':
           description: A page of appeals.
@@ -3874,6 +3888,23 @@ components:
       name: page
       in: query
       schema: { type: integer, minimum: 1, default: 1 }
+    PageCapped:
+      name: page
+      in: query
+      description: |
+        Page number, **at most 500**: a deeper offset reads and throws away
+        every row before it, so past that the list must be walked with its
+        cursor (where it has one). Above 500 is a `400`.
+      schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+    Cursor:
+      name: cursor
+      in: query
+      description: |
+        Opaque keyset cursor from the previous page's `next_cursor`. Sending
+        it skips the count and the offset, so `total` and `total_pages` come
+        back `null`, and `page` is ignored. A cursor that does not decode is a
+        `400` with `error: invalid_cursor`.
+      schema: { type: string, minLength: 1, maxLength: 512 }
     Limit:
       name: limit
       in: query
@@ -4868,10 +4899,25 @@ components:
           additionalProperties: { type: string }
           default: {}
 
+    WalletsPagination:
+      type: object
+      description: |
+        Pagination for `GET /admin/wallets`: the `TransactionsPagination`
+        shape plus a cursor. On a cursor page `total` and `total_pages` are
+        `null` and `page` is `1`.
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: [integer, 'null'] }
+        total_pages: { type: [integer, 'null'], description: At least `1` when present. }
+        next_cursor: { type: [string, 'null'], description: '`null` on the last page.' }
+      required: [page, limit, total, total_pages, next_cursor]
+
     TransactionsPagination:
       type: object
       description: |
-        Pagination for the transaction feeds and the wallets list. **This is
+        Pagination for the transaction feeds and the status and chat-report
+        queues. **This is
         not `PaginationMeta`,
         and it is not in the envelope's `meta`** — it is nested inside `data`,
         and it names the current page `page` where `PaginationMeta` uses

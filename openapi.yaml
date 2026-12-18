@@ -1679,7 +1679,10 @@ paths:
       tags: [Users]
       operationId: searchUsers
       summary: Search users
-      description: Match by phone, username, display name or legal name.
+      description: |
+        Match by phone, username, display name or legal name. **A term shorter
+        than 3 characters returns an empty list**, not an error: the match runs
+        on trigram indexes, which cannot serve shorter terms.
       parameters:
         - name: q
           in: query
@@ -3063,6 +3066,10 @@ paths:
         asked for, where it was sent, and whether it was delivered. This is
         the audit record, not the file. Statements are not stored server-side
         and cannot be re-downloaded.
+
+        A request still `queued` or `generating` after 30 minutes, whose job
+        the queue will not run again, is marked `failed` by a sweep that runs
+        every 10 minutes, so a row no longer reads `generating` forever.
       responses:
         '200':
           description: Statement requests, newest first.
@@ -3647,7 +3654,7 @@ paths:
           in: query
           required: true
           schema: { type: string, minLength: 1, example: ada }
-          description: An empty or whitespace-only term returns an empty list rather than an error.
+          description: A term shorter than 3 characters (after trimming), including an empty one, returns an empty list rather than an error.
       responses:
         '200': { $ref: '#/components/responses/PublicProfileListOk' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -5640,7 +5647,8 @@ paths:
 
         `filter` only narrows which sources are queried; it does not change
         `unattended_count`. `search` matches the counterpart's name and a
-        payment note. **Message text is not searchable**: it is end-to-end
+        payment note; a term shorter than 3 characters matches no people (a
+        payment note can still match). **Message text is not searchable**: it is end-to-end
         encrypted, so searching chat content is the client's job on its own
         plaintext. A chat row's `last_message` carries ciphertext resolved for
         the device in `X-Device-Id`, exactly as in `GET /conversations`.
