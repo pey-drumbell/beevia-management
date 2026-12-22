@@ -172,6 +172,14 @@ tags:
     description: Conversations, messages, receipts and reactions. Mirrors the WebSocket commands.
   - name: Calls
     description: Call signaling. Media is relayed by the SFU, never by this API.
+  - name: Live Captions
+    description: |
+      Live captions on calls (beevia-api #131-#137, 22 Dec 2026; schema 0.0.64-0.0.65). Each phone turns **its own
+      user's** speech into text and sends it to the other phone through LiveKit; the receiving phone translates
+      and shows it. **The server never sees a caption.** It holds the switch, the languages and what each person
+      chose on a call, tells the phones when those change (`call.captions`), and takes the numbers a phone reports.
+      Request bodies are camelCase; responses and events are snake_case. The caption message between the phones is
+      a draft in the repository's `docs/live-captions.md`, not part of this API.
   - name: Statuses
     description: |
       Status: posts that last 24 hours, seen by the people the poster has
@@ -4411,6 +4419,12 @@ paths:
         the request fails with `400 call_already_in_progress`: answer it. A
         ring older than the 60 s timeout no longer counts as live.
 
+        **An answered call whose media room is gone no longer blocks the
+        chat.** If the live call is `active` and the SFU reports no room for
+        it, the server closes it (`status: ended`, no end time, no
+        `call_event` card, no push: nobody knows when it stopped) and starts
+        the new call. If the SFU cannot be asked, the old call is left alone.
+
         **Blocks apply.** In a direct conversation where either side has
         blocked the other, the call is refused with `403 blocked`, as for
         messages.
@@ -4441,6 +4455,23 @@ paths:
                       data:
                         type: array
                         items: { $ref: '#/components/schemas/Call' }
+
+  /calls/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Calls]
+      operationId: getCall
+      summary: Get a call
+      description: |
+        The call as it stands now: its `status`, and whether it is a voice or a
+        video call (`kind`). A phone whose socket dropped during a call reads
+        this when it reconnects, in case it missed a `call.switched` or
+        `call.update`. Members of the call's conversation only; no join token
+        is returned.
+      responses:
+        '200': { $ref: '#/components/responses/CallOk' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /calls/{id}/ringing:
     parameters:
@@ -4541,6 +4572,212 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/CallOk' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /calls/{id}/switch:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    post:
+      tags: [Calls]
+      operationId: switchCall
+      summary: Switch a call between voice and video
+      description: |
+        Turns a connected call into a `video` or an `audio` call, for everyone
+        in it and any number of times. Every member's devices get
+        `call.switched` `{ call_id, conversation_id, kind, user_id, at }`, and
+        the call history, the chat card and the activity feed show the last
+        kind. Asking for the kind the call already has succeeds and tells
+        nobody. When both sides switch at once, the later `at` is the kind that
+        was stored, whichever event a phone receives first.
+
+        A call that is still ringing or already over cannot switch:
+        `400 call_not_active`. Turning a camera off and on is not a switch: do
+        that in LiveKit. Mirrors the `call.switch` socket command.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SwitchCallRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/CallOk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ===========================================================================
+  # Live captions (beevia-api #131-#137, 22 Dec 2026; schema 0.0.64-0.0.65)
+  # ===========================================================================
+
+  /captions:
+    get:
+      tags: [Live Captions]
+      operationId: getCaptionConfig
+      summary: Can I use live captions, and in which languages
+      description: |
+        `enabled` is the answer for the caller: false while the switch is off,
+        or while captions are limited to test users and the caller is not one.
+        Hide every captions control when it is false. `languages` is the list
+        to offer, in picker order (`native_name` can be null). `preferences` is
+        what the caller saved as their default; either language is null when
+        not chosen, or when it is no longer offered. Admins change the switch
+        and the list at any time, so read this when the app opens and again
+        when a call starts rather than keeping a copy.
+      responses:
+        '200':
+          description: The caller's captions configuration.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionConfig' }
+
+  /captions/preferences:
+    put:
+      tags: [Live Captions]
+      operationId: setCaptionPreferences
+      summary: Save my default caption languages
+      description: |
+        What a call starts with: `spokenLanguage` is what I speak,
+        `displayLanguage` what I read captions in. Send both; null clears one.
+        It does not change a call in progress, and it is not consent: each
+        call still asks through `PUT /calls/{id}/captions`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptionPreferencesRequest' }
+      responses:
+        '200':
+          description: The saved defaults.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionPreferences' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /captions/sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    put:
+      tags: [Live Captions]
+      operationId: reportCaptionSession
+      summary: Report how captions performed
+      description: |
+        One session is one person seeing captions on one call in one pair of
+        languages; the phone picks `id` (a UUID) and starts a new one when a
+        language changes. Send running totals every 30 seconds or so and once
+        more at the end with `endedAt`. Sending the same `id` again updates it
+        (the larger total wins, so out-of-order retries are safe).
+        `delayTotalMs` is the sum, over the `captionCount` captions shown, of
+        the time from speech to caption on screen; `delayMaxMs` is the
+        longest. `failureCount` is captions that should have been shown and
+        were not.
+
+        **Numbers only: any other field is refused, so what was said can never
+        be sent here.** Both languages must be on the server's list, including
+        ones withdrawn since. The phone's clock is clamped between the call's
+        creation and the server's clock. Accepted after captions were switched
+        off or the call ended.
+
+        Errors: `400 caption_language_not_offered`; `404` when the caller is
+        not in the call; `409 caption_session_mismatch` when that `id` belongs
+        to another person, call or language pair.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptionSessionReport' }
+      responses:
+        '200':
+          description: The session was stored or updated.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /calls/{id}/captions:
+    parameters:
+      - $ref: '#/components/parameters/PathId'
+    get:
+      tags: [Live Captions]
+      operationId: getCallCaptions
+      summary: Where captions stand on a call
+      description: |
+        Read this when you join a call and every time your socket reconnects
+        during one; events sent while it was down are not sent again.
+        `available` is false when the switch is off, when someone in the
+        conversation is not allowed captions, or when the call is over: stop
+        captions at once and hide their controls. `participants` holds what
+        each person chose; someone missing from it has chosen nothing yet. The
+        `call.captions` event carries the same body. Keep the one with the
+        latest `as_of` and ignore anything older.
+      responses:
+        '200':
+          description: Caption state of the call.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CallCaptions' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Live Captions]
+      operationId: setCallCaptions
+      summary: Set my captions on a call
+      description: |
+        `enabled`: I want to see captions, in `displayLanguage`. `consented`:
+        my phone may caption what I say, in `spokenLanguage`. Send the whole
+        object each time. Everyone on the call, the caller included, then gets
+        `call.captions`. Lasts for this call only. Turning both off is accepted
+        even after captions were switched off.
+
+        Errors: `403 captions_unavailable`; `400 caption_language_not_offered`;
+        `409 call_not_live` (only a ringing or active call takes settings);
+        `503 captions_not_saved` (the settings store was unreachable; try
+        again).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCallCaptionsRequest' }
+      responses:
+        '200':
+          description: Caption state of the call after the change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CallCaptions' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The caption settings could not be saved (`captions_not_saved`). Try again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 
   # ===========================================================================
   # Statuses (beevia-api #114-#118, 23 Nov 2026; schema 0.0.58)
@@ -5958,6 +6195,11 @@ paths:
         Room lifecycle events used to reconcile call state (e.g. `room_finished`
         → mark the call ended). Signed via a JWT in the standard `Authorization`
         header rather than a custom `x-*-signature`.
+
+        LiveKit posts `Content-Type: application/webhook+json`. The server
+        reads that type as JSON (as well as `application/json`). Before
+        22 Dec 2026 it did not, and the fix's own comment says every LiveKit
+        webhook was refused until then.
       security: []
       parameters:
         - name: authorization
@@ -5968,6 +6210,8 @@ paths:
         required: true
         content:
           application/json:
+            schema: { type: object, additionalProperties: true }
+          application/webhook+json:
             schema: { type: object, additionalProperties: true }
       responses:
         '200': { $ref: '#/components/responses/WebhookAck' }
@@ -6869,6 +7113,90 @@ components:
         ended_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
         token: { type: string, description: Join token for the media SFU. }
+
+    SwitchCallRequest:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [audio, video] }
+
+    CaptionLanguage:
+      type: object
+      properties:
+        code: { type: string, example: fr, description: Language tag, 2-35 characters. }
+        name: { type: string, example: French }
+        native_name: { type: [string, 'null'], example: Français }
+
+    CaptionPreferences:
+      type: object
+      properties:
+        spoken_language: { type: [string, 'null'], example: en-US }
+        display_language: { type: [string, 'null'], example: fr }
+
+    CaptionConfig:
+      type: object
+      properties:
+        enabled: { type: boolean, description: False while the switch is off, or while captions are limited to test users and the caller is not one. }
+        preferences: { $ref: '#/components/schemas/CaptionPreferences' }
+        languages:
+          type: array
+          description: The only list to offer, in picker order.
+          items: { $ref: '#/components/schemas/CaptionLanguage' }
+
+    CaptionPreferencesRequest:
+      type: object
+      additionalProperties: false
+      required: [spokenLanguage, displayLanguage]
+      properties:
+        spokenLanguage: { type: [string, 'null'], minLength: 2, maxLength: 35 }
+        displayLanguage: { type: [string, 'null'], minLength: 2, maxLength: 35 }
+
+    SetCallCaptionsRequest:
+      type: object
+      additionalProperties: false
+      required: [enabled, consented]
+      properties:
+        enabled: { type: boolean, description: I want to see captions, in `displayLanguage`. Requires `displayLanguage`. }
+        consented: { type: boolean, description: My phone may caption what I say, in `spokenLanguage`, and send it to this call. Requires `spokenLanguage`. }
+        spokenLanguage: { type: [string, 'null'], minLength: 2, maxLength: 35, default: null }
+        displayLanguage: { type: [string, 'null'], minLength: 2, maxLength: 35, default: null }
+
+    CallCaptionsParticipant:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        enabled: { type: boolean }
+        consented: { type: boolean }
+        spoken_language: { type: [string, 'null'] }
+        display_language: { type: [string, 'null'] }
+
+    CallCaptions:
+      type: object
+      description: Also the body of the `call.captions` event.
+      properties:
+        call_id: { type: string, format: uuid }
+        available: { type: boolean, description: False means stop now. Stop captioning, stop sending, clear what is on screen and hide the controls. }
+        participants:
+          type: array
+          items: { $ref: '#/components/schemas/CallCaptionsParticipant' }
+        as_of: { type: string, format: date-time, description: Keep the object with the latest value and ignore older ones. }
+
+    CaptionSessionReport:
+      type: object
+      additionalProperties: false
+      required: [callId, spokenLanguage, displayLanguage, startedAt, captionCount, failureCount, delayTotalMs, delayMaxMs]
+      description: Numbers, times and two language codes from the server's list. No field can carry a sentence. `delayTotalMs` must be at least `delayMaxMs` and at most `captionCount * delayMaxMs`.
+      properties:
+        callId: { type: string, format: uuid }
+        platform: { type: string, enum: [ios, android, web], description: 'Optional. Values follow the device platform enum.' }
+        spokenLanguage: { type: string, minLength: 2, maxLength: 35 }
+        displayLanguage: { type: string, minLength: 2, maxLength: 35 }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
+        captionCount: { type: integer, minimum: 0, maximum: 100000 }
+        failureCount: { type: integer, minimum: 0, maximum: 100000 }
+        delayTotalMs: { type: integer, minimum: 0 }
+        delayMaxMs: { type: integer, minimum: 0, maximum: 600000 }
 
     ChoosePathRequest:
       type: object

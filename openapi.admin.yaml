@@ -187,6 +187,15 @@ tags:
     description: |
       Platform settings an admin manages. Today that is the default card
       limits. Routes need the `system_settings` module.
+  - name: Live Captions
+    description: |
+      The switch, rollout group, languages, history and performance numbers for
+      live captions on calls (beevia-admin-api #39, schema 0.0.64). Settings
+      and counts only: what a caption said never reaches this API or its
+      database. Reads and writes need `system_settings` (languages' delete needs
+      `system_settings:delete`); `GET /admin/captions/metrics` needs
+      `analytics:view`. An admin's off reaches phones on a live call within
+      about 2 seconds through `call.captions`.
   - name: Reports
     description: |
       The Reports screen — a catalogue of report types, asynchronous CSV
@@ -2709,6 +2718,329 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  # -------------------------------------------------------------------------
+  # Live captions (beevia-admin-api #39, 22 Dec 2026)
+  # -------------------------------------------------------------------------
+
+  /admin/captions/settings:
+    get:
+      tags: [Live Captions]
+      operationId: getCaptionSettings
+      summary: The captions switch
+      description: |
+        `enabled` is the switch: false is off for **everyone**, test users
+        included. While it is on, `rollout` says who gets captions:
+        `test_users` (the list below) or `everyone`. `updated_by` and
+        `updated_at` say who last changed either.
+      x-required-permission: 'system_settings:view'
+      responses:
+        '200':
+          description: The switch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionSettings' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Live Captions]
+      operationId: updateCaptionSettings
+      summary: Change the switch or the rollout group
+      description: |
+        Send `enabled`, `rollout` or both; what you leave out stays as it is.
+        `{ "enabled": false }` turns captions off for everyone and keeps the
+        rollout group, so turning them back on returns to the same people.
+        Recorded in the history; saving the values already set records
+        nothing. An unknown key, or an empty body, is a `400`.
+      x-required-permission: 'system_settings:edit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCaptionSettingsRequest' }
+      responses:
+        '200':
+          description: The switch after the change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionSettings' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/captions/test-users:
+    get:
+      tags: [Live Captions]
+      operationId: listCaptionTestUsers
+      summary: Caption test users
+      description: Who gets captions while `rollout` is `test_users`, most recently added first.
+      x-required-permission: 'system_settings:view'
+      parameters:
+        - $ref: '#/components/parameters/PageCapped'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated test users.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/CaptionTestUser' }
+                      meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Live Captions]
+      operationId: addCaptionTestUser
+      summary: Add a test user
+      description: |
+        By `userId`, from the Users search. Adding someone already on the list
+        succeeds and records nothing. `404 user_not_found`, also for an account
+        its owner deleted.
+      x-required-permission: 'system_settings:edit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddCaptionTestUserRequest' }
+      responses:
+        '200':
+          description: The user is on the list.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionTestUserResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/captions/test-users/{userId}:
+    delete:
+      tags: [Live Captions]
+      operationId: removeCaptionTestUser
+      summary: Remove a test user
+      description: Removing someone who is not on the list succeeds and records nothing.
+      x-required-permission: 'system_settings:edit'
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The user is off the list.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionTestUserResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/captions/languages:
+    get:
+      tags: [Live Captions]
+      operationId: listCaptionLanguages
+      summary: Caption languages
+      description: Every language on the list, in the order the phones show them. Only `active` ones are offered; `inactive` ones wait here. Not paginated.
+      x-required-permission: 'system_settings:view'
+      responses:
+        '200':
+          description: The list.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/CaptionLanguage' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Live Captions]
+      operationId: createCaptionLanguage
+      summary: Add a language
+      description: |
+        `code` is a language tag such as `en-US` or `fr`, stored in its
+        canonical form (`en-us` becomes `en-US`). `name` is what admins see and
+        `nativeName` what the phone can show. Starts `inactive` unless you send
+        `status`, and at the end of the list unless you send `position`.
+        `409 caption_language_exists` when the code is already on the list.
+      x-required-permission: 'system_settings:edit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateCaptionLanguageRequest' }
+      responses:
+        '201':
+          description: The language added.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionLanguage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: '`caption_language_exists`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  /admin/captions/languages/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Live Captions]
+      operationId: updateCaptionLanguage
+      summary: Change a language or its status
+      description: |
+        Send only what changes: `status` (`active` or `inactive`), `name`,
+        `nativeName` or `position`. The `code` cannot change; add the other
+        language instead. `404 caption_language_not_found`.
+      x-required-permission: 'system_settings:edit'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateCaptionLanguageRequest' }
+      responses:
+        '200':
+          description: The language after the change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionLanguage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Live Captions]
+      operationId: deleteCaptionLanguage
+      summary: Remove a language
+      description: |
+        Takes it off the list for good; to stop offering it for now, set
+        `status` to `inactive`. The history and the past numbers keep its code.
+        `404 caption_language_not_found`.
+      x-required-permission: 'system_settings:delete'
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          deleted: { type: boolean, const: true }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/captions/history:
+    get:
+      tags: [Live Captions]
+      operationId: listCaptionHistory
+      summary: Who changed what, and when
+      description: |
+        Every change to the switch, the test users and the languages, newest
+        first. `before` and `after` hold only the fields that changed; `user`
+        is the test user added or removed. Entries can never be changed or
+        deleted.
+      x-required-permission: 'system_settings:view'
+      parameters:
+        - $ref: '#/components/parameters/PageCapped'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated history.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/CaptionHistoryEntry' }
+                      meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/captions/metrics:
+    get:
+      tags: [Live Captions]
+      operationId: getCaptionMetrics
+      summary: How captions perform
+      description: |
+        Sessions, delay, failures and language pairs for caption sessions
+        started between `from` and `to` (dates or ISO timestamps, UTC; the
+        last 30 days by default, 366 days at most). `delay.average_ms` is over
+        every caption; `median_session_ms` and `p95_session_ms` are over each
+        session's own average. `failures.rate` is failures as a share of
+        captions attempted, 0 to 1. A delay or a rate is null when there was
+        nothing to measure. Never includes what a caption said. `from` after
+        `to`, or a longer range, is a `400`.
+      x-required-permission: 'analytics:view'
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, examples: ['2026-12-01'] }
+          description: Inclusive start, `YYYY-MM-DD` or ISO 8601, UTC.
+        - name: to
+          in: query
+          schema: { type: string, examples: ['2026-12-22'] }
+          description: Inclusive end, `YYYY-MM-DD` or ISO 8601, UTC. Defaults to now.
+      responses:
+        '200':
+          description: The numbers.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CaptionMetrics' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /admin/support/agents:
     get:
       tags: [Admin Support]
@@ -4717,6 +5049,149 @@ components:
         total_pages: { type: integer }
         has_next_page: { type: boolean }
         has_prev_page: { type: boolean }
+
+    # --- Live captions -------------------------------------------------------
+
+    CaptionAdminRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, 'null'] }
+
+    CaptionSettings:
+      type: object
+      properties:
+        enabled: { type: boolean, description: 'False is off for everyone, test users included.' }
+        rollout: { type: string, enum: [test_users, everyone] }
+        test_user_count: { type: integer }
+        updated_at: { type: [string, 'null'], format: date-time }
+        updated_by:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CaptionAdminRef'
+
+    UpdateCaptionSettingsRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        enabled: { type: boolean }
+        rollout: { type: string, enum: [test_users, everyone] }
+
+    CaptionTestUser:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        name: { type: [string, 'null'] }
+        username: { type: [string, 'null'] }
+        status: { type: string, description: The account's status. }
+        added_at: { type: string, format: date-time }
+        added_by:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CaptionAdminRef'
+
+    AddCaptionTestUserRequest:
+      type: object
+      additionalProperties: false
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+
+    CaptionTestUserResult:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        test_user_count: { type: integer }
+
+    CaptionLanguage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: en-US }
+        name: { type: string }
+        native_name: { type: [string, 'null'] }
+        status: { type: string, enum: [active, inactive] }
+        position: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        updated_by:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CaptionAdminRef'
+
+    CreateCaptionLanguageRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, description: 'A language tag such as `en-US` or `fr`; stored canonical.' }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        nativeName: { type: [string, 'null'], minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [active, inactive], default: inactive }
+        position: { type: integer, minimum: 0, maximum: 10000 }
+
+    UpdateCaptionLanguageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        nativeName: { type: [string, 'null'], minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [active, inactive] }
+        position: { type: integer, minimum: 0, maximum: 10000 }
+
+    CaptionHistoryEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event: { type: string, enum: [settings_changed, test_user_added, test_user_removed, language_added, language_changed, language_removed] }
+        admin:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CaptionAdminRef'
+        user:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/CaptionAdminRef'
+        language_code: { type: [string, 'null'] }
+        before: { type: [object, 'null'], additionalProperties: true, description: Only the fields that changed. }
+        after: { type: [object, 'null'], additionalProperties: true, description: Only the fields that changed. }
+        created_at: { type: string, format: date-time }
+
+    CaptionMetrics:
+      type: object
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        sessions: { type: integer }
+        calls: { type: integer }
+        captions: { type: integer }
+        delay:
+          type: object
+          properties:
+            average_ms: { type: [integer, 'null'] }
+            median_session_ms: { type: [integer, 'null'] }
+            p95_session_ms: { type: [integer, 'null'] }
+            max_ms: { type: [integer, 'null'] }
+        failures:
+          type: object
+          properties:
+            count: { type: integer }
+            rate: { type: [number, 'null'], minimum: 0, maximum: 1 }
+            sessions_with_failures: { type: integer }
+        language_pairs:
+          type: array
+          items:
+            type: object
+            properties:
+              spoken_language: { type: string }
+              display_language: { type: string }
+              sessions: { type: integer }
+              captions: { type: integer }
+              failures: { type: integer }
+              average_delay_ms: { type: [integer, 'null'] }
+              failure_rate: { type: [number, 'null'] }
 
     # --- Reports (generated datasets) ---------------------------------------
 

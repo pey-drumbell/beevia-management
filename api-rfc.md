@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Draft — for review · **updated 2026-08-05** |
 | **Scope** | The complete HTTP surface of `beevia-api` (the consumer API): what exists today, and what the PRD requires that does not exist yet |
-| **Companion artifacts** | [`openapi.yaml`](./openapi.yaml) — implemented, **192 operations** · [`openapi.proposed.yaml`](./openapi.proposed.yaml) — designed but unbuilt, **32 operations** (29 net-new + 3 live-endpoint modifications) · [`suggestions.md`](./suggestions.md) · [`Beevia_PRD.md`](./Beevia_PRD.md) |
+| **Companion artifacts** | [`openapi.yaml`](./openapi.yaml) — implemented, **199 operations** · [`openapi.proposed.yaml`](./openapi.proposed.yaml) — designed but unbuilt, **32 operations** (29 net-new + 3 live-endpoint modifications) · [`suggestions.md`](./suggestions.md) · [`Beevia_PRD.md`](./Beevia_PRD.md) |
 | **Sibling RFC** | [`admin-api-rfc.md`](./admin-api-rfc.md) — the `beevia-admin-api` back-office service |
 | **Sources** | `beevia-api/src/**/*.controller.ts`, `beevia-api/src/**/dto/*.ts`, `beevia-db-schema/src/schema/*`, `beevia-api/postman/Beevia.postman_collection.json`, `Beevia_PRD.pdf` |
 | **Base path** | `/api/v1` (global prefix set in `src/main.ts`; `/i/:code` is explicitly excluded) |
@@ -167,7 +167,8 @@ Consumer API only. The admin service is inventoried in [`admin-api-rfc.md`](./ad
 | Payments | **9** | 4 | Direct transfer + recipient picker shipped 17 Aug. Still no read path — no `GET /payments`. (Plus the 3 live-endpoint modifications counted below.) |
 | Cards | **16** | 0 | **New, and larger than proposed.** Issue, list, get, rename, reveal, reveal-PIN, freeze, unfreeze, terminate, fund, withdraw, transfers, transactions, plus **limits (read and change) and activity, 2026-11-03/04** (§5.20). Each card carries its **own 4-digit PIN**, a model the proposal did not anticipate |
 | Chat (REST) | **20** | 0 | +2 clear, delete. Message deletion now shipped. **+1 (2026-11-16, §5.28):** `PATCH /messages/{id}` edits a text message; "delete for me" now works for any member |
-| Calls | **6** | 0 | Complete. **+1 (2026-11-11, §5.25):** `POST /calls/{id}/ringing`, the callee's "my phone rang" report |
+| Calls | **8** | 0 | Complete. **+1 (2026-11-11, §5.25):** `POST /calls/{id}/ringing`, the callee's "my phone rang" report. **+2 (2026-12-22, §5.33):** `GET /calls/{id}` (the call as it stands, for a phone that missed events) and `POST /calls/{id}/switch` (voice ↔ video on a connected call) |
+| **Live Captions** | **5** | 0 | **New 2026-12-22, not in the PRD, §5.33.** `GET /captions`, `PUT /captions/preferences`, `PUT /captions/sessions/{id}`, `GET /calls/{id}/captions` and `PUT /calls/{id}/captions`. The server holds the switch, the languages and each person's choice; the captions themselves travel between the phones through LiveKit and never reach it |
 | Attachments | 2 | 1 | No single-attachment download presign |
 | Upload | 5 | 0 | Public, permanent objects — distinct from Attachments (encrypted, presigned-only) |
 | Translate | **7** | **1** | **+6 (2026-09-10):** the language-preference surface — `GET /translate/languages`, plus app-wide and per-conversation preferences with precedence. **−4 proposed:** `/translate/languages` moved, and all three proposed preference operations shipped under `/translate/preferences` instead. Only `/translate/batch` is left proposed, and it is probably obsolete (§5.5a). The engine itself is still a stub (§5.5) |
@@ -179,7 +180,7 @@ Consumer API only. The admin service is inventoried in [`admin-api-rfc.md`](./ad
 | **Support** | **5** | 0 | **New 2026-11-03.** Chat with Support, availability, and the thread both chats and disputes run on. An AI assistant answers first. Shipped in place of the proposed `/support/tickets` (§5.19) |
 | Webhooks | **3** | 1 | **+1:** `POST /webhooks/paystack` for card top-ups. **−1 (2026-11-06):** `POST /kyc/entrust/webhook` removed with the Entrust check. Card issuer callback still missing |
 | **Statuses** | **20** | 0 | **New 2026-11-23, not in the PRD.** 24-hour posts to the people the poster has written to: resumable uploads, posting with one sealed key per viewer device, feed, viewer list and Seen by, mutes, and reports that hand over the status key (§5.29, §6.8a). **+3 (2026-12-02, §5.30):** the poster's notices, marking them read, and one appeal per removal. No client calls it yet |
-| **Total** | **192** | **29** | +3 live-endpoint modifications = 32 operations in the proposed file |
+| **Total** | **199** | **29** | +3 live-endpoint modifications = 32 operations in the proposed file |
 
 ---
 
@@ -977,6 +978,20 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 - **Still disagreeing.** The delete-account screens send two reason values the server does not accept (`not_using`, `different_app`) and read blockers in a shape it does not send (`suggestions.md` §4.22, point 26). The biometric step-up is now offered only to accounts with `biometrics_enabled`, and the server still takes only a PIN (§5.11 of `suggestions.md`).
 - **Not part of this.** The web delete-account page (§5.31) still has no front end in these repositories.
 
+### 5.33 Live captions, switching a call between voice and video, and LiveKit webhooks that were being refused (2026-12-22)
+
+**What merged.** `beevia-api` #131 to #137 (22 Dec, 07:24 to 07:38 UTC; head `0f2264c`), with `beevia-db-schema` #45 and #46 (v0.0.64, v0.0.65) and `beevia-admin-api` #39 (§3.19 of `admin-api-rfc.md`). Consumer operations go from 192 to **199**: five for live captions, `GET /calls/{id}` and `POST /calls/{id}/switch`. Read from the code; nothing was built or run.
+
+- **The server never sees a caption.** Each phone turns its own user's speech into text and sends it to the other phone through LiveKit, where the receiver translates it. The server keeps the switch, the language list, each person's choice on a call (in Redis, for the life of the call) and the numbers a phone reports. The report route accepts numbers only: any other field is a 400, and both languages must be on the server's list so that a language tag cannot spell words. This is consistent with the E2EE position in §5.1 of `admin-api-rfc.md`; whether on-device speech recognition is acceptable under the PRD's privacy language is a product question the code does not answer.
+- **Who gets it.** An admin switch (`enabled`) and a rollout (`test_users` or `everyone`). A call has captions only if everyone in the conversation is allowed; one person outside the test list turns them off for the call. Turning them off reaches live calls through the `call.captions` event, which carries the same body as `GET /calls/{id}/captions` and an `as_of` the phone uses to drop stale copies.
+- **Voice and video switching.** `POST /calls/{id}/switch` (and the `call.switch` socket command, which takes the gateway to 48 commands) changes a connected call's `kind` for everyone and emits `call.switched`. A call that is still ringing or over is a `400 call_not_active`. Asking for the kind it already has is a quiet success.
+- **A stuck call no longer blocks the chat.** `POST /conversations/{id}/calls` now closes an `active` call whose media room no longer exists (status `ended`, no end time, no card, no push) and starts the new one; if the SFU cannot be asked, the old call stays.
+- **LiveKit webhooks.** `fix/livekit-webhooks-refused` (#137) makes the JSON body parser accept `application/webhook+json`, which is what LiveKit posts. The change's own comment says that without it every LiveKit webhook was refused. Nothing in the repositories shows whether production had been refusing them; the effect would be that `room_finished` never closed a call, which is the case the new abandoned-call check also covers.
+- **A failure alert.** `caption_failures_high` is a new Slack alert type, raised from the reported failure counts.
+- **Account deletion** now removes the person's saved caption languages.
+- **Postman and docs.** The repository gained `docs/live-captions.md`, a draft of the phone-to-phone caption message that both mobile developers are asked to approve before the apps are built, and a Postman folder. The mobile branch `feat-captions` (`f7e66f2`, not merged) is where the client work is.
+- **Not covered.** Whether captions are accurate or fast enough is exactly what the new report route and the admin metrics measure once phones send them; none do yet.
+
 ### 6.8 Chat, Calls, Attachments, Translate, Notifications, Activity, Statements, Help & Support, Disputes, Webhooks
 
 | | Method | Path | Auth | Status |
@@ -1003,6 +1018,13 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 | | DELETE | `/messages/{id}/reactions/{emoji}` | 🔑 | ✅ |
 | | POST | `/conversations/{id}/calls` | 🔑 | ✅ **One live call per conversation** (2026-10-23): a repeat tap returns your own call, the other side's live call is `400 call_already_in_progress`. A blocked direct pair gets `403 blocked` (2026-10-27) |
 | | GET | `/conversations/{id}/calls` | 🔑 | ✅ |
+| | GET | `/calls/{id}` | 🔑 | ✅ **New 2026-12-22.** The call as it stands (`status`, `kind`), no token; for a phone that missed `call.switched` or `call.update` while its socket was down (§5.33) |
+| | POST | `/calls/{id}/switch` | 🔑 | ✅ **New 2026-12-22.** Voice ↔ video on a connected call, for everyone; `call.switched`; `400 call_not_active` while ringing or over. Mirrors `call.switch` (§5.33) |
+| | GET | `/captions` | 🔑 | ✅ **New 2026-12-22.** `enabled`, the language list in picker order and my saved defaults (§5.33) |
+| | PUT | `/captions/preferences` | 🔑 | ✅ **New 2026-12-22.** My default spoken and display languages; not consent |
+| | PUT | `/captions/sessions/{id}` | 🔑 | ✅ **New 2026-12-22.** Numbers only; running totals, idempotent on `id`; `409 caption_session_mismatch` |
+| | GET | `/calls/{id}/captions` | 🔑 | ✅ **New 2026-12-22.** Caption state of a call; same body as the `call.captions` event |
+| | PUT | `/calls/{id}/captions` | 🔑 | ✅ **New 2026-12-22.** My `enabled`, `consented` and languages on this call; `403 captions_unavailable`, `409 call_not_live`, `503 captions_not_saved` |
 | | POST | `/calls/{id}/ringing` | 🔑 | ✅ **New 2026-11-11.** Tells the caller the callee's phone rang; `400 own_call` for the caller; nothing stored |
 | | POST | `/calls/{id}/answer` | 🔑 | ✅ |
 | | POST | `/calls/{id}/decline` | 🔑 | ✅ |
@@ -1071,7 +1093,7 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 
 ### 6.9 WebSocket surface
 
-**47 client commands** (re-counted from `@SubscribeMessage` on `origin/main`, 2026-11-16, after `message.edit`; the list below was last itemised on 2026-09-28 at 38 and omits the commands added since, such as `call.ringing`).   Commands: `sync.bootstrap`, `sync.messages`, `number.lookup`, `conversation.{create,get,update,join,leave,archive,unarchive,mute,report,media,clear}`, `conversation.members.{add,remove}`, `conversations.{list,bulk}`, `message.{send,backfill,delete,edit}`, `receipt.send`, `reaction.{add,remove}`, `call.{start,answer,decline,end}`, `typing.{start,stop}`, `presence.ping`, `ping`, `payment.{request,accept,decline,cancel,step_up,send}`.
+**48 client commands** (re-counted from `@SubscribeMessage` on `origin/main`, 2026-12-22, after `call.switch`; the 47 of 2026-11-16 followed `message.edit`; the list below was last itemised on 2026-09-28 at 38 and omits the commands added since, such as `call.ringing`).   Commands: `sync.bootstrap`, `sync.messages`, `number.lookup`, `conversation.{create,get,update,join,leave,archive,unarchive,mute,report,media,clear}`, `conversation.members.{add,remove}`, `conversations.{list,bulk}`, `message.{send,backfill,delete,edit}`, `receipt.send`, `reaction.{add,remove}`, `call.{start,answer,decline,end}`, `typing.{start,stop}`, `presence.ping`, `ping`, `payment.{request,accept,decline,cancel,step_up,send}`.
 
 **`payment.step_up` and `payment.send` (2026-09-25, `beevia-api` #57).** Until this merge the gateway carried every money command *except* the ones that debit the caller, because the step-up credential is an HTTP header and a socket message has none. #57 moves the gate onto the connection: `payment.step_up { stepUpToken }` verifies the token `POST /auth/step-up` mints (same `TokenService.verifyStepUp` the header guard now calls — one implementation, not two) and records `stepUpUntil` on that socket, set to the token's own expiry and never extended. `payment.send` takes the `POST /payments/send` body and answers `step_up_required` until the socket is armed. The arming is per socket, so a second connection is not armed by the first. `payment.pay` does not exist; paying a request stays REST-only.
 
@@ -1088,6 +1110,8 @@ Status is **not in the PRD**, is not an item on any board, and has no client: ne
 | Payments: send (escrow), request, accept, decline, cancel | ✅ | ✅ — send since 2026-09-25, armed per socket via `payment.step_up` |
 | Payments: pay a request, direct transfer | ✅ | — |
 | Wallets, KYC | ✅ | — |
+
+**Changes on 2026-12-22 (§5.33).** One command was added, `call.switch` (`{ callId, kind }`, mirrors `POST /calls/{id}/switch`), taking the count to 48. Two events are new: `call.switched` `{ call_id, conversation_id, kind, user_id, at }` to every member's devices, and `call.captions`, the body of `GET /calls/{id}/captions`.
 
 **Changes on 2026-12-01 (`beevia-api` #120, §5.30).** No command was added; the count stays 47. The ACKs of `payment.send`, `payment.request`, `payment.accept`, `payment.decline` and `payment.cancel` are now `{ ok, request_id, data: <payment> }`; before, `data` held the whole REST envelope and the payment sat at `data.data`, which per the commit the app parsed as an empty payment. `payment.updated` and `activity.updated` are emitted for payments made outside a chat as well, with `conversation_id` and `message_id` null. The handshake now refuses a suspended, deactivated or deleted account (`auth_error` with `account_suspended` / `account_deactivated` / `account_deleted`), and a new server event `account.status` `{ status }` is sent before the sockets of an account are closed, by this API when a user deletes their own account and by `beevia-admin-api` when an admin action ends access. The same tier-limit and account-status errors as the REST routes come back on the payment commands, since both call `PaymentService`. Since 2 Dec the API also emits `status.case_urgent`, `status.case_overdue`, `status.appeal_overdue` and `status.appeal_received` to the admin room `admin:statuses`; those go to `beevia-admin-api` clients, not to the app.
 

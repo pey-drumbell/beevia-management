@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | Draft — for review · created 2026-08-05 |
 | **Scope** | The HTTP surface of `beevia-admin-api`: what exists today, and what "Beevia Admin Dashboard.md" specifies that does not exist yet |
-| **Companion artifacts** | [`openapi.admin.yaml`](./openapi.admin.yaml) — implemented, **93 operations** · [`openapi.admin.proposed.yaml`](./openapi.admin.proposed.yaml) — designed but unbuilt, 18 operations |
+| **Companion artifacts** | [`openapi.admin.yaml`](./openapi.admin.yaml) — implemented, **104 operations** · [`openapi.admin.proposed.yaml`](./openapi.admin.proposed.yaml) — designed but unbuilt, 18 operations |
 | **Sibling RFC** | [`api-rfc.md`](./api-rfc.md) — the consumer API |
 | **Sources** | `beevia-admin-api/src/**`, `beevia-db-schema/src/schema/*`, `Beevia Admin Dashboard.md` |
 | **Base path** | `/api/v1`, with every business route further prefixed `/admin` |
@@ -15,7 +15,7 @@
 
 ## 1. Summary
 
-`beevia-admin-api` is a **separate NestJS service** from the consumer API, sharing the database through the published `@drumbell-technologies/beevia-db-schema` package. It is **93 operations** across sixteen controllers, backing the admin dashboard specified in `Beevia Admin Dashboard.md`.
+`beevia-admin-api` is a **separate NestJS service** from the consumer API, sharing the database through the published `@drumbell-technologies/beevia-db-schema` package. It is **104 operations** across seventeen controllers, backing the admin dashboard specified in `Beevia Admin Dashboard.md`.
 
 **Three of the spec's eight modules are built, a fourth opened on 2026-09-02** when the cross-module activity feed merged (§5.4a), **and a fifth opened on 2026-09-04** when transaction oversight and reconciliation landed (§3.9, §3.10, §5.2) — the first money-oversight surface this service has ever had. Module 5 widened again on **2026-09-06** with the wallets screen (§3.12), leaving flagging as its only unbuilt operation. **On 2026-09-08 a sixth module opened, and it is the one this RFC has called blocking since 5 August**: the `/admin/chats` module merged to `main` (§3.13), implementing Module 4 as the metadata-only Option A of §5.1 — no message content, and the first reader `conversation_reports` has ever had. **On 2026-09-09/10 a seventh opened**: the Reports screen merged (§3.14), giving Module 7 its first exportable dataset and taking this service from 42 to 47 operations in two days. **On 2026-09-17 Module 4 became a workflow and the E2EE question was answered** (§3.13, §5.1b): report detail and a review decision shipped, taking the service to 49 operations, and the consumer app was changed the same night so that a reporter can hand over the messages they chose to disclose — Option B of §5.1, which had waited since 5 August for exactly that consumer change. **On 2026-10-28 the service grew to 60 operations** with eleven Help & Support content routes (§3.15). That work is outside the spec's eight modules and was the first admin-api change in 20 days. **Later the same day it grew to 63** with the dispute queue (§3.16), the admin half of the consumer app's "Report an issue". **On 2026-11-03 it reached 69**: the nine-route support inbox replaced that queue (§3.16). **Later the same day it reached 72** with support hours and the disputed-transaction view. **On 2026-11-05 it reached 75**: a flat, searchable article list (§3.15) and the default card limits (§3.17). **On 2026-11-07 it reached 76** with a take-over route for the support inbox (§3.16). **On 2026-11-23 it reached 85** with status moderation (§3.18): nine routes for Status, a consumer feature that is in neither the PRD nor the dashboard spec, and the first place this service decrypts user content (§5.1c). **On 2026-12-02 it reached 93** (documented 2026-12-04): #35 gave status moderation a review step, five actions with written reasons, a two-person rule for account suspension, appeals and an append-only audit log, replacing the single `close` route with nine new ones (§3.18, §5.1c). The day before, #34 made suspending or deactivating a user close that user's open sockets as well as their sessions (§3.4). What exists is well-made: the permission model is more capable than the spec asked for, KYC values are masked by default with reveals logged, case notes are append-only, and account actions require a structured reason and land in a queryable history.
 
@@ -454,6 +454,29 @@ Things to know (`suggestions.md` §4.21 for the earlier ones; the new ones are n
 - **The media route needs the `S3_*` settings, and nothing checks them at startup.** They are optional in `src/common/env.ts`; without them a reported photo or video answers `503 evidence_storage_unavailable` when a reviewer opens it, and the rest of the case works.
 - **Nothing in `beevia-admin` calls it.** There is no Status moderation screen, no call to any of the seventeen routes and no listener for the `admin:statuses` events; the dashboard repository has not changed since 30 Oct.
 - **Not a spec module.** `Beevia Admin Dashboard.md` has no Status. In kind this is Module 4 work (trust and safety), and it is counted separately from Module 4's six chat routes in the coverage table.
+
+### 3.19 Live captions (11): outside the spec, shipped 2026-12-22
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/admin/captions/settings` | `system_settings:view` | The switch: `enabled` (false is off for everyone, test users included), `rollout` (`test_users` or `everyone`), `test_user_count`, `updated_by`, `updated_at` |
+| PATCH | `/admin/captions/settings` | `system_settings:edit` | `enabled`, `rollout` or both; an empty body or unknown key is a 400. `{ "enabled": false }` keeps the rollout group. A save that changes nothing records nothing |
+| GET | `/admin/captions/test-users` | `system_settings:view` | Who gets captions while the rollout is `test_users`, newest first; `page` (≤ 500), `limit` (≤ 100) |
+| POST | `/admin/captions/test-users` | `system_settings:edit` | By `userId`; `200`, idempotent; `404 user_not_found`, also for a deleted account |
+| DELETE | `/admin/captions/test-users/{userId}` | `system_settings:edit` | Idempotent |
+| GET | `/admin/captions/languages` | `system_settings:view` | Every language in phone order; only `active` ones are offered. Not paginated |
+| POST | `/admin/captions/languages` | `system_settings:edit` | `201`. Code stored canonical (`en-us` → `en-US`); starts `inactive`; `409 caption_language_exists` |
+| PATCH | `/admin/captions/languages/{id}` | `system_settings:edit` | `status`, `name`, `nativeName`, `position`; the code cannot change |
+| DELETE | `/admin/captions/languages/{id}` | `system_settings:delete` | Takes it off for good; history and past numbers keep the code |
+| GET | `/admin/captions/history` | `system_settings:view` | Every change to the switch, test users and languages, newest first, with the fields that changed. Written in the same transaction as the change; cannot be edited |
+| GET | `/admin/captions/metrics` | `analytics:view` | Sessions, delay (average, median and p95 of sessions, max), failures and rate, and language pairs for sessions started in `from`..`to` (default 30 days, 366 at most). Never what a caption said |
+
+`beevia-admin-api` #39 (merged 22 Dec 00:58 UTC, head `a26db39`) over `beevia-db-schema` #45 (v0.0.64). It is guarded at controller level with `AdminAuthGuard` and `PermissionGuard`. The consumer side, which reads the switch afresh on every request so that an off is never outlived by a cache, is `api-rfc.md` §5.33.
+
+- **Settings and counts only.** No caption text reaches this service or its database; the session table holds numbers, times and two language codes.
+- **Every change is audited.** Unlike the card limits in §3.17 (which keep only the last `updated_by`), each change to the switch, a test user or a language writes a history row in the same transaction.
+- **Nothing in `beevia-admin` calls it.** The dashboard has not changed since 10 Dec.
+- **Permissions reuse `system_settings` and `analytics`**, which exist since v0.0.20; no new module, so nothing waits on a seed.
 
 ---
 
